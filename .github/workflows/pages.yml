@@ -1,10 +1,11 @@
 # Publikuje analizator jako stronę na GitHub Pages, razem z pełnym Stockfishem 19.
-# Włącz: Settings → Pages → Build and deployment → Source: GitHub Actions.
+# Opcjonalnie: wersja z wielowątkowym silnikiem. Żeby jej używać, ustaw
+# Settings → Pages → Source: GitHub Actions i uruchom ten automat ręcznie
+# (Actions → Strona → Run workflow), albo dopisz niżej "push: branches: [main]".
+# Domyślnie strona publikuje się prosto z pliku index.html na gałęzi main.
 name: Strona (GitHub Pages)
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

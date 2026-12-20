@@ -14,7 +14,7 @@ Ten sam `index.html` działa też po otwarciu dwuklikiem na komputerze.
 
 ### Opcjonalnie: wielowątkowy pełny silnik
 - **Na komputerze:** uruchom `start.bat` (Windows) albo `./start.sh` (Mac/Linux). Potrzebny jest [Python 3](https://www.python.org/downloads/). Skrypt pobiera silnik do folderu `engine/`, włącza lokalny serwer i otwiera analizator.
-- **Na GitHub Pages:** wgraj całe repo razem z `.github/workflows/pages.yml` i ustaw Source: **GitHub Actions**. Automat dołoży silnik i service worker, który włącza wielowątkowość.
+- **Na GitHub Pages:** ustaw Source: **GitHub Actions** i uruchom ręcznie automat „Strona” (Actions → Run workflow). Automat dołoży silnik i service worker, który włącza wielowątkowość.
 
 ### Potem
 1. Wpisz swój nick z chess.com i kliknij **Pobierz partie**. Najpierw wczytuje się ostatni miesiąc (albo więcej, aż będzie min. 30 partii). Przycisk **Wczytaj wszystkie** pobiera całą historię.
