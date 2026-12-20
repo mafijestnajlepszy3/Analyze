@@ -4215,6 +4215,9 @@ const pgnEv = e => isMate(e) ? (mateN(e) === 0 ? null : '#' + (e > 0 ? '' : '-')
 function exportPgn() {
   const h = { ...(meta?.headers || {}) };
   h.Annotator = 'Analizator partii – ' + (meta?.engine || engName);
+  if (meta?.acc) { if (meta.acc.w != null) h.AnalyzerAccuracyWhite = meta.acc.w.toFixed(1); if (meta.acc.b != null) h.AnalyzerAccuracyBlack = meta.acc.b.toFixed(1); }
+  if (meta?.ccAcc) { if (meta.ccAcc.white) h.ChessComAccuracyWhite = meta.ccAcc.white; if (meta.ccAcc.black) h.ChessComAccuracyBlack = meta.ccAcc.black; }
+  h.AnalysisMode = $('#depthSel').selectedOptions[0]?.textContent || '';
   const tags = Object.entries(h).map(([k, v]) => `[${k} "${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`).join('\n');
   const acc = meta?.acc ? `{Dokładność: białe ${meta.acc.w?.toFixed(1) ?? '–'}, czarne ${meta.acc.b?.toFixed(1) ?? '–'}} ` : '';
   const out = [];
