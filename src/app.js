@@ -59,7 +59,13 @@ function descr(eM) { // eM: z perspektywy gracza
 // ---------- silnik Stockfish (WASM w Web Workerze) ----------
 class Engine {
   constructor(full) { // full: {url, threads, hash} – pełny Stockfish 19 z folderu engine/, albo null – wbudowana wersja lite
-    if (full) this.w = new Worker(full.url);
+    if (full && full.js) { // pełny silnik pobrany do pamięci: JS jako tekst, WASM jako bajty
+      const pre = `const __W=new Promise(r=>{self.addEventListener('message',function h(e){if(e.data&&e.data.__wasm){self.removeEventListener('message',h);e.stopImmediatePropagation();r(e.data.__wasm)}})});` +
+        `const __f=self.fetch;self.fetch=function(u,o){if(String(u&&u.url||u).includes('.wasm'))return __W.then(b=>new Response(b,{status:200,headers:{'Content-Type':'application/wasm'}}));return __f.apply(this,arguments)};\n`;
+      this.w = new Worker(URL.createObjectURL(new Blob([pre, full.js], { type: 'application/javascript' })) + '#engine.wasm');
+      const copy = full.wasm.slice(0); this.w.postMessage({ __wasm: copy }, [copy]);
+    }
+    else if (full) this.w = new Worker(full.url);
     else {
     const pre = `const __B="${window.SF_WASM_B64}";const __W=(()=>{const s=atob(__B);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u})();` +
       `const __f=self.fetch;self.fetch=function(u,o){if(String(u&&u.url||u).includes('.wasm'))return Promise.resolve(new Response(__W,{status:200,headers:{'Content-Type':'application/wasm'}}));return __f.apply(this,arguments)};\n`;
@@ -591,7 +597,9 @@ function renderSummary() {
     ${ext}
     ${op ? `<div class="small" style="text-align:center;margin-top:6px">${icon('book')} ${esc(op)}</div>` : ''}
     <table class="ctable"><tbody>${ORDER.map(k => `<tr><td class="cnt" style="color:${CL[k].c}">${cw[k] || 0}</td><td>${icon(k)} ${CL[k].pl} <span class="muted small">(${CL[k].en})</span></td><td class="cnt" style="color:${CL[k].c}">${cb[k] || 0}</td></tr>`).join('')}</tbody></table>
-    <div class="small muted" style="text-align:center">${esc(meta.result || '')}</div>`;
+    <div class="small muted" style="text-align:center">${esc(meta.result || '')}</div>
+    ${meta.engine && engName && meta.engine !== engName && !reviewing ? `<button id="reAn" class="pri" style="width:100%;margin-top:8px">Przeanalizuj ponownie: ${esc(engName)}</button>` : ''}`;
+  const ra = $('#reAn'); if (ra) ra.onclick = () => { for (const n of main) n.cls = null; runReview(); };
 }
 
 // ---------- analiza całej partii (Game Review) ----------
@@ -612,7 +620,7 @@ function loadGame(pgn, info = {}) {
 }
 async function runReview() {
   while (!engine) await new Promise(r => setTimeout(r, 100));
-  const g = ++reviewGen; reviewing = true; workGen++; engine.stop();
+  const g = ++reviewGen; reviewing = true; workGen++; engine.stop(); meta.engine = engName;
   const depth = +$('#depthSel').value;
   $('#revProg').style.display = 'block';
   update(false); renderSummary();
@@ -717,19 +725,92 @@ async function pickEngine() {
   try { const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) return null; } catch { return null; }
   return { url, threads, hash: 256, name: `Stockfish 19 (pełny, ${threads} ${threads === 1 ? 'wątek' : threads < 5 ? 'wątki' : 'wątków'})` };
 }
+// Pełny Stockfish 19 bez dodatkowych plików: pobierany z oficjalnego rejestru npm (CORS), sprawdzany sumą sha512
+// i trzymany w pamięci podręcznej przeglądarki, więc pobiera się tylko raz.
+const NPM = { url: 'https://registry.npmjs.org/stockfish/-/stockfish-19.0.2.tgz', sri: 'sha512-07S8KS41u7LbhlI3cgdl//zeJtBk9/ul3Q2FId9gWXNRXCoNn3D+iURp8DxYDEZtXhrx8lk6MeZR/jg46/eKIA==', js: 'package/bin/stockfish-19-single.js', wasm: 'package/bin/stockfish-19-single.wasm' };
+async function untar(stream, wanted) {
+  const rd = stream.getReader(), chunks = [], out = {};
+  const take = async (n, keep) => {
+    const o8 = keep ? new Uint8Array(n) : null; let o = 0;
+    while (o < n) {
+      if (!chunks.length) { const { value, done } = await rd.read(); if (done) throw new Error('uszkodzone archiwum'); chunks.push(value); continue; }
+      const c = chunks[0], k = Math.min(c.length, n - o);
+      if (o8) o8.set(c.subarray(0, k), o); o += k;
+      if (k === c.length) chunks.shift(); else chunks[0] = c.subarray(k);
+    }
+    return o8;
+  };
+  const str = (b, a, z) => { let t = ''; for (let i = a; i < z && b[i]; i++) t += String.fromCharCode(b[i]); return t; };
+  while (Object.keys(out).length < wanted.length) {
+    const h = await take(512, true);
+    if (h.every(x => x === 0)) break;
+    const pre = str(h, 345, 500), name = (pre ? pre + '/' : '') + str(h, 0, 100);
+    const size = parseInt(str(h, 124, 136).trim() || '0', 8), pad = Math.ceil(size / 512) * 512;
+    const want = wanted.includes(name) && h[156] !== 120;
+    const data = await take(pad, want);
+    if (want) out[name] = data.slice(0, size).buffer;
+  }
+  rd.cancel().catch(() => { });
+  return out;
+}
+async function loadFullFromNpm(onProg) {
+  let c = null;
+  try {
+    c = await caches.open('stockfish-19.0.2');
+    const [a, b] = await Promise.all([c.match('sf19-single.js'), c.match('sf19-single.wasm')]);
+    if (a && b) return { js: await a.text(), wasm: await b.arrayBuffer() };
+  } catch { c = null; }
+  const r = await fetch(NPM.url); if (!r.ok) throw new Error('npm: HTTP ' + r.status);
+  const total = +r.headers.get('content-length') || 161e6, rd = r.body.getReader(), parts = []; let got = 0;
+  for (; ;) { const { value, done } = await rd.read(); if (done) break; parts.push(value); got += value.length; onProg(got, total); }
+  const buf = new Uint8Array(got); { let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } } parts.length = 0;
+  const dig = new Uint8Array(await crypto.subtle.digest('SHA-512', buf));
+  let b64 = ''; for (let i = 0; i < dig.length; i += 8192) b64 += String.fromCharCode(...dig.subarray(i, i + 8192));
+  if ('sha512-' + btoa(b64) !== NPM.sri) throw new Error('suma kontrolna silnika się nie zgadza');
+  onProg(got, total, 'rozpakowuję…');
+  const files = await untar(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')), [NPM.js, NPM.wasm]);
+  if (!files[NPM.js] || !files[NPM.wasm]) throw new Error('brak plików silnika w paczce');
+  const js = new TextDecoder().decode(files[NPM.js]), wasm = files[NPM.wasm];
+  if (c) try { await c.put('sf19-single.js', new Response(js)); await c.put('sf19-single.wasm', new Response(wasm.slice(0))); } catch { }
+  return { js, wasm };
+}
+let engName = '', upgrading = false;
+const note = t => { $('#engNote').textContent = t || ''; };
 async function startEngine(full) {
-  $('#engName').textContent = full ? full.name : 'Stockfish 19 lite';
-  $('#engName').title = full ? 'Pełna sieć NNUE, jak na serwerach chess.com' : 'Wersja lite (mniejsza sieć). Uruchom start.py, żeby mieć pełny Stockfish 19.';
-  setEngState(full ? 'ładowanie silnika (ok. 100 MB)…' : 'ładowanie silnika…');
+  setEngState(full ? 'ładowanie silnika…' : 'ładowanie silnika…');
   const e = new Engine(full);
   try { await e.ready; } catch (err) { e.w.terminate(); throw err; }
-  engine = e;
-  setEngState('gotowy'); refresh();
+  const old = engine; engine = e; if (old) { cache.clear(); old.w.terminate(); }
+  engName = full ? full.name : 'Stockfish 19 lite';
+  $('#engName').textContent = engName;
+  $('#engName').title = full ? 'Pełna sieć NNUE, jak na serwerach chess.com' : 'Wersja lite (mniejsza sieć NNUE), szybsza.';
+  setEngState('gotowy'); renderSummary(); refresh();
 }
-pickEngine().then(full => startEngine(full).catch(e => {
-  if (full) { console.error(e); startEngine(null).catch(e2 => setEngState('nie udało się uruchomić silnika: ' + e2.message)); }
-  else setEngState('nie udało się uruchomić silnika: ' + e.message);
-}));
+const pref = () => { try { return localStorage.getItem('ca_engine') || 'full'; } catch { return 'full'; } };
+async function upgradeFull() {
+  if (upgrading || engName.includes('pełny')) return; upgrading = true;
+  try {
+    const f = await loadFullFromNpm((g, t, s) => note(s ? 'Pełny Stockfish 19: ' + s : `Pobieram pełny Stockfish 19 (tylko raz): ${(g / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB – w tym czasie działa lite`));
+    while (reviewing) await new Promise(r => setTimeout(r, 500));
+    if ($('#engSel').value !== 'full') return;
+    note('Uruchamiam pełny silnik…');
+    await startEngine({ js: f.js, wasm: f.wasm, threads: 1, hash: 128, name: 'Stockfish 19 (pełny)' });
+    note('');
+  } catch (e) { console.error(e); note('Pełny silnik niedostępny (' + e.message + ') – działa wersja lite.'); }
+  finally { upgrading = false; }
+}
+$('#engSel').value = pref();
+$('#engSel').onchange = async () => {
+  const v = $('#engSel').value; try { localStorage.setItem('ca_engine', v); } catch { }
+  while (reviewing) await new Promise(r => setTimeout(r, 500));
+  if (v === 'full') upgradeFull(); else if (!engName.includes('lite')) { note(''); startEngine(null); }
+};
+(async () => {
+  const local = await pickEngine(); // folder engine/ (start.py / GitHub Actions) – wielowątkowy
+  if (local) { try { $('#engSel').closest('label').style.display = 'none'; await startEngine(local); return; } catch (e) { console.error(e); $('#engSel').closest('label').style.display = ''; } }
+  try { await startEngine(null); } catch (e) { setEngState('nie udało się uruchomić silnika: ' + e.message); return; }
+  if (pref() === 'full') upgradeFull();
+})();
 update(false);
 window.__app = { get main() { return main; }, cache, node, playMove, loadGame };
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Skleja src/ w jeden plik analizator.html (działa po dwukliku, bez serwera)."""
+"""Skleja src/ w jeden plik index.html (działa po dwukliku, bez serwera)."""
 import base64, json, os
 D = os.path.dirname(os.path.abspath(__file__))
 R = lambda p, m='r': open(os.path.join(D, p), m).read()
@@ -13,6 +13,6 @@ chessjs = chessjs[:chessjs.rindex('export {')]
 html = R('index.html')
 for k, v in [('/*CSS*/', R('style.css')), ('/*DATA*/', data), ('/*CHESSJS*/', chessjs), ('/*APP*/', R('app.js'))]:
     html = html.replace(k, v, 1)
-out = os.path.join(D, '..', 'analizator.html')
+out = os.path.join(D, '..', 'index.html')
 open(out, 'w').write(html)
 print('OK', out, round(len(html) / 1e6, 2), 'MB')

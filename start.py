@@ -27,7 +27,7 @@ FILES = ["stockfish-19.js", "stockfish-19.wasm", "stockfish-19-single.js", "stoc
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENGINE = os.path.join(ROOT, "engine")
-PAGE = "analizator.html"
+PAGE = "index.html"
 
 
 def fetch_integrity():
