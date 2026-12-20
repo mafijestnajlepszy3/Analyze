@@ -696,7 +696,8 @@ async function runReview() {
   meta.acc = gameAccuracy();
   renderSummary(); update();
 }
-$('#depthSel').onchange = () => { if (meta) { for (const n of main) n.cls = n.rootE = null; runReview(); } };
+try { const d = localStorage.getItem('ca_depth'); if (d && [...$('#depthSel').options].some(o => o.value === d)) $('#depthSel').value = d; } catch { }
+$('#depthSel').onchange = () => { try { localStorage.setItem('ca_depth', $('#depthSel').value); } catch { } if (meta) { for (const n of main) n.cls = n.rootE = null; runReview(); } };
 
 // ---------- pobieranie partii z chess.com ----------
 let user = '', archives = [], aIdx = 0, games = [];

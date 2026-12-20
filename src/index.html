@@ -72,9 +72,9 @@
     <div class="pane" id="paneReview">
       <div id="revEmpty" class="hero"><h2>Brak analizy</h2><p class="muted">Wybierz partię z listy albo ruszaj figurami na planszy.</p></div>
       <div id="revBox" style="display:none">
-        <div id="revProg" style="display:none"><div class="small muted" id="revTxt"></div><div class="progress"><i id="revBar"></i></div>
-          <label class="small muted">Głębokość analizy: <select id="depthSel"><option value="12">12 (szybko)</option><option value="16" selected>16 (standard)</option><option value="18">18 (dokładnie)</option><option value="20">20 (bardzo dokładnie)</option></select></label>
-        </div>
+        <div id="revProg" style="display:none"><div class="small muted" id="revTxt"></div><div class="progress"><i id="revBar"></i></div></div>
+        <label class="small muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px">Głębokość analizy:
+          <select id="depthSel"><option value="14">14 – bardzo szybko</option><option value="18" selected>18 – jak chess.com „Fast”</option><option value="22">22 – jak chess.com „Standard”</option><option value="24">24 – jak chess.com „Deep”</option></select></label>
         <div id="summary"></div>
         <svg id="graph" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
         <div id="moveCard"></div>
