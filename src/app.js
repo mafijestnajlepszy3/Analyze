@@ -231,12 +231,12 @@ function classify(nd, par, prevNd, bookPrefix) {
   const wBest = W(bestE), wPlayed = W(playedE), loss = Math.max(0, wBest - wPlayed);
   const legal = new Chess(par.fen).moves().length;
   const opening = OPEN[opKey(nd.fen)];
-  const prevBad = prevNd && ['mistake', 'blunder', 'miss'].includes(prevNd.cls);
+  const prevBad = prevNd && ['inaccuracy', 'mistake', 'blunder'].includes(prevNd.cls); // przeciwnik dał szansę
   let cls, sac = null;
   if (bookPrefix && opening) cls = 'book';
   else if (legal === 1) cls = 'forced';
   else {
-    if (loss <= 0.02 && wPlayed >= 0.45 && (wBest < 0.985 || (isMate(M(bestE)) && M(bestE) > 0))) sac = sacrifice(par.fen, m);
+    if (loss <= 0.02 && wPlayed >= 0.55 && (wBest < 0.985 || (isMate(M(bestE)) && M(bestE) > 0))) sac = sacrifice(par.fen, m);
     const onlyMove = second && (wBest - W(second.ev)) >= 0.15 && wPlayed >= 0.35;
     const recapture = m.captured && prevNd && prevNd.move && prevNd.move.captured && prevNd.move.to === m.to;
     if (sac) cls = 'brilliant';
@@ -245,8 +245,9 @@ function classify(nd, par, prevNd, bookPrefix) {
     else if (loss < 0.02) cls = 'excellent';
     else if (loss < 0.05) cls = 'good';
     else if (loss < 0.10) cls = 'inaccuracy';
-    else if ((prevBad || (isMate(M(bestE)) && M(bestE) > 0)) && wPlayed >= 0.3) cls = 'miss';
-    else if (loss < 0.20) cls = 'mistake';
+    // jak chess.com: niewykorzystana szansa po błędzie przeciwnika to „Przeoczenie”, nawet przy dużej stracie
+    else if (prevBad || (isMate(M(bestE)) && M(bestE) > 0 && wPlayed >= 0.3)) cls = 'miss';
+    else if (loss < 0.25) cls = 'mistake'; // próg podstawki dopasowany do chess.com (25%)
     else cls = 'blunder';
     // Strona przegrywająca (−3 piony lub gorzej): Stockfish prawie nie widzi różnicy, ale chess.com i tak
     // karze dopuszczenie mata (?!) i oddanie materiału (2 pkt: ?!, 3+: ?). Strony wygrywającej nie karze.
