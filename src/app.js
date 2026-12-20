@@ -85,7 +85,7 @@ class Engine {
   send(c) { this.w.postMessage(c); }
   wait(c, tok) { return new Promise(r => { const f = l => { if (l.startsWith(tok)) { this.ls.delete(f); r(); } }; this.ls.add(f); this.send(c); }); }
   stop() { if (this.running) this.send('stop'); }
-  search(fen, { depth = 16, multipv = 2, alive = () => true, onInfo } = {}) {
+  search(fen, { depth = 16, multipv = 2, alive = () => true, onInfo, searchmoves } = {}) {
     const run = async () => {
       await this.ready;
       if (!alive()) return null;
@@ -100,7 +100,7 @@ class Engine {
           } else if (l.startsWith('bestmove')) { this.ls.delete(f); this.running = false; res({ lines: lines.filter(Boolean), depth: maxD }); }
         };
         this.ls.add(f); this.running = true;
-        this.send('position fen ' + fen); this.send('go depth ' + depth);
+        this.send('position fen ' + fen); this.send('go depth ' + depth + (searchmoves ? ' searchmoves ' + searchmoves : ''));
       });
     };
     const p = this.q.then(run); this.q = p.catch(() => { }); return p;
@@ -127,6 +127,18 @@ function terminal(fen) {
   if (c.isCheckmate()) return { depth: 99, lines: [], ev: c.turn() === 'w' ? -MATE : MATE, over: true };
   if (c.isStalemate() || c.isInsufficientMaterial() || c.isThreefoldRepetition?.() || c.isDraw()) return { depth: 99, lines: [], ev: 0, over: true };
   return null;
+}
+const rootCache = new Map(); // fen|ruch -> {depth, ev}
+async function playedEval(par, nd, depth, alive) { // ocena zagranego ruchu w wyszukiwaniu z pozycji przed ruchem
+  const A = cache.get(par.fen); if (!A || !A.lines.length || !nd.move) return;
+  const lan = nd.move.lan; if (A.lines.some(l => l.pv[0] === lan)) return;
+  if (terminal(nd.fen)) return;
+  const key = par.fen + '|' + lan, c = rootCache.get(key);
+  if (c && c.depth >= Math.min(depth, A.depth)) { nd.rootE = c.ev; return; }
+  const r = await engine.search(par.fen, { depth: Math.min(depth, A.depth), multipv: 1, alive, searchmoves: lan });
+  if (!r || !r.lines.length || r.lines[0].pv[0] !== lan) return;
+  const ev = toWhite(r.lines[0], par.fen.split(' ')[1]);
+  rootCache.set(key, { depth: r.depth, ev }); nd.rootE = ev;
 }
 async function analyze(fen, depth, mpv, alive = () => true) {
   const legal = new Chess(fen).moves().length;
@@ -196,7 +208,9 @@ function classify(nd, par, prevNd, bookPrefix) {
   const best = A.lines[0], second = A.lines[1];
   const isBest = best && best.pv[0] === m.lan;
   const bestE = best ? best.ev : B.ev;
-  const playedE = isBest ? bestE : B.ev;
+  // zagrany ruch oceniany z tej samej pozycji i na tej samej głębokości co najlepszy (bez szumu między dwoma wyszukiwaniami)
+  const inLines = A.lines.find(l => l.pv[0] === m.lan);
+  const playedE = isBest ? bestE : (inLines ? inLines.ev : (nd.rootE ?? B.ev));
   const wBest = W(bestE), wPlayed = W(playedE), loss = Math.max(0, wBest - wPlayed);
   const legal = new Chess(par.fen).moves().length;
   const opening = OPEN[opKey(nd.fen)];
@@ -485,6 +499,7 @@ async function refresh() {
   if (nd.move && !nd.cls && par) {
     const pa = await analyze(par.fen, 14, 2, alive); if (!alive()) return;
     const na = await analyze(nd.fen, 14, 2, alive); if (!alive()) return;
+    await playedEval(par, nd, 14, alive); if (!alive()) return;
     if (pa && na) {
       const prev = cur.v ? (cur.i === 0 ? main[vari.base] : vari.nodes[cur.i - 1]) : main[cur.i - 1];
       classify(nd, par, prev && prev.move ? prev : null, false);
@@ -636,7 +651,7 @@ function renderSummary() {
     ${meta.engine && engName && meta.engine !== engName && !reviewing ? `<button id="reAn" class="pri" style="width:100%;margin-top:8px">Przeanalizuj ponownie: ${esc(engName)}</button>` : ''}`;
   const cp = $('#cpPgn');
   if (cp) { $('#pgnOut').value = exportPgn(); cp.onclick = () => copyText(exportPgn(), cp); }
-  const ra = $('#reAn'); if (ra) ra.onclick = () => { for (const n of main) n.cls = null; runReview(); };
+  const ra = $('#reAn'); if (ra) ra.onclick = () => { for (const n of main) n.cls = n.rootE = null; runReview(); };
 }
 
 // ---------- analiza całej partii (Game Review) ----------
@@ -668,6 +683,8 @@ async function runReview() {
     if (g !== reviewGen) return;
     if (i > 0) {
       let bookPrefix = true; for (let k = 1; k < i; k++) if (main[k].cls !== 'book') { bookPrefix = false; break; }
+      await playedEval(main[i - 1], main[i], depth, () => g === reviewGen);
+      if (g !== reviewGen) return;
       classify(main[i], main[i - 1], i > 1 ? main[i - 1] : null, bookPrefix);
     }
     const el = (performance.now() - t0) / 1000, left = el / (i + 1) * (main.length - i - 1);
@@ -679,7 +696,7 @@ async function runReview() {
   meta.acc = gameAccuracy();
   renderSummary(); update();
 }
-$('#depthSel').onchange = () => { if (meta) { for (const n of main) n.cls = null; runReview(); } };
+$('#depthSel').onchange = () => { if (meta) { for (const n of main) n.cls = n.rootE = null; runReview(); } };
 
 // ---------- pobieranie partii z chess.com ----------
 let user = '', archives = [], aIdx = 0, games = [];
@@ -817,7 +834,7 @@ async function startEngine(full) {
   setEngState(full ? 'ładowanie silnika…' : 'ładowanie silnika…');
   const e = new Engine(full);
   try { await e.ready; } catch (err) { e.w.terminate(); throw err; }
-  const old = engine; engine = e; if (old) { cache.clear(); old.w.terminate(); }
+  const old = engine; engine = e; if (old) { cache.clear(); rootCache.clear(); old.w.terminate(); }
   engName = full ? full.name : 'Stockfish 19 lite';
   $('#engName').textContent = engName;
   $('#engName').title = full ? 'Pełna sieć NNUE, jak na serwerach chess.com' : 'Wersja lite (mniejsza sieć NNUE), szybsza.';
