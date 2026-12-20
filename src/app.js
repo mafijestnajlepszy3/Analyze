@@ -134,11 +134,11 @@ async function playedEval(par, nd, depth, alive) { // ocena zagranego ruchu w wy
   const lan = nd.move.lan; if (A.lines.some(l => l.pv[0] === lan)) return;
   if (terminal(nd.fen)) return;
   const key = par.fen + '|' + lan, c = rootCache.get(key);
-  if (c && c.depth >= Math.min(depth, A.depth)) { nd.rootE = c.ev; return; }
+  if (c && c.depth >= Math.min(depth, A.depth)) { nd.rootE = c.ev; nd.rootPv = c.pv; return; }
   const r = await engine.search(par.fen, { depth: Math.min(depth, A.depth), multipv: 1, alive, searchmoves: lan });
   if (!r || !r.lines.length || r.lines[0].pv[0] !== lan) return;
   const ev = toWhite(r.lines[0], par.fen.split(' ')[1]);
-  rootCache.set(key, { depth: r.depth, ev }); nd.rootE = ev;
+  rootCache.set(key, { depth: r.depth, ev, pv: r.lines[0].pv }); nd.rootE = ev; nd.rootPv = r.lines[0].pv;
 }
 async function analyze(fen, depth, mpv, alive = () => true) {
   const legal = new Chess(fen).moves().length;
@@ -200,11 +200,26 @@ const OPEN = window.OPENINGS || {};
 const opKey = fen => fen.split(' ').slice(0, 3).join(' ');
 
 // ---------- klasyfikacja ruchu ----------
+// Krzywa szans zależna od rankingu (jak „Expected Points” w chess.com): u słabszych graczy przewaga
+// mniej pewnie wygrywa partię, więc krzywa jest łagodniejsza. ~1500+ = krzywa lichess.
+let curveK = 0.00368208;
+function setCurve(elo) { curveK = elo > 0 ? (0.25 + 0.118 * Math.max(0, Math.min(1, (elo - 400) / 1100))) / 100 : 0.00368208; }
+// mat liczony jak ±15 pionów: przy słabszych graczach przegapiony mat w wygranej pozycji to nie błąd
+const wpc = e => 1 / (1 + Math.exp(-curveK * Math.max(-1500, Math.min(1500, e))));
+function matLoss(fen, bestPv, playedPv, col) { // ile materiału (w pionach) zagrany ruch traci względem najlepszego
+  const end = pv => {
+    const c = new Chess(fen); // 3 półruchy: ruch, odpowiedź, ruch – czyli to, co od razu wisi
+    for (const u of pv.slice(0, 3)) { try { c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch { break; } }
+    return (col === 'w' ? 1 : -1) * material(c);
+  };
+  return end(bestPv) - end(playedPv);
+}
 function classify(nd, par, prevNd, bookPrefix) {
+  nd.why = null; nd.matLoss = null;
   const A = cache.get(par.fen), B = cache.get(nd.fen);
   if (!A || !B || !A.lines) return;
   const m = nd.move, sg = m.color === 'w' ? 1 : -1;
-  const M = e => sg * e, W = e => sg === 1 ? wp(e) : 1 - wp(e);
+  const M = e => sg * e, W = e => sg === 1 ? wpc(e) : 1 - wpc(e);
   const best = A.lines[0], second = A.lines[1];
   const isBest = best && best.pv[0] === m.lan;
   const bestE = best ? best.ev : B.ev;
@@ -231,6 +246,20 @@ function classify(nd, par, prevNd, bookPrefix) {
     else if ((prevBad || (isMate(M(bestE)) && M(bestE) > 0)) && wPlayed >= 0.3) cls = 'miss';
     else if (loss < 0.20) cls = 'mistake';
     else cls = 'blunder';
+    // Strona przegrywająca (−3 piony lub gorzej): Stockfish prawie nie widzi różnicy, ale chess.com i tak
+    // karze dopuszczenie mata (?!) i oddanie materiału (2 pkt: ?!, 3+: ?). Strony wygrywającej nie karze.
+    const Mb = M(bestE), Mp = M(playedE), RANK = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+    if (RANK.indexOf(cls) >= 1 && RANK.indexOf(cls) <= 3 && Mb <= -300) {
+      let mc = null;
+      if (isMate(Mp) && Mp < 0 && !(isMate(Mb) && Mb < 0)) { mc = 'inaccuracy'; nd.why = 'mate'; }
+      else if (Mb - Mp >= 30) {
+        const pPv = inLines ? inLines.pv : (nd.rootPv || [m.lan, ...(B.lines[0]?.pv || [])]);
+        const ml = matLoss(par.fen, best.pv, pPv, m.color);
+        if (ml >= 3) mc = 'mistake'; else if (ml >= 2) mc = 'inaccuracy';
+        if (mc) { nd.why = 'material'; nd.matLoss = ml; }
+      }
+      if (mc && RANK.indexOf(mc) > RANK.indexOf(cls)) cls = mc;
+    }
   }
   // dokładność ruchu (formuła win% jak lichess / CAPS-podobna)
   const before = W(bestE) * 100, after = wPlayed * 100;
@@ -281,6 +310,8 @@ function explain(nd, par, x) {
     default: { // inaccuracy, mistake, miss, blunder
       const Mb = x.M(x.bestE), Mp = x.M(x.playedE);
       if (cls === 'miss') out.push('Przeciwnik dał Ci szansę, ale jej nie wykorzystałeś.');
+      if (nd.why === 'mate') out.push('Pozycja była już rozstrzygnięta, ale ten ruch pozwala przeciwnikowi szybko zamatować – lepiej było się bronić.');
+      if (nd.why === 'material') out.push(`Pozycja była już rozstrzygnięta, więc ocena silnika prawie się nie zmienia, ale ten ruch oddaje ok. ${nd.matLoss} pkt materiału w porównaniu z <b>${bestSan}</b>.`);
       if (isMate(Mb) && Mb > 0 && !(isMate(Mp) && Mp > 0)) out.push(`Przegapiłeś mata w ${mateN(Mb)}: <span class="mv">${bestLine}</span>.`);
       if (isMate(Mp) && Mp < 0) out.push(`Teraz przeciwnik ma mata w ${mateN(Mp)}: <span class="mv">${refLine}</span>.`);
       // wisząca figura / zdobycz przeciwnika
@@ -294,7 +325,7 @@ function explain(nd, par, x) {
       if (bestMove && bestMove.captured && VAL[bestMove.captured] >= 3 && m.to !== bestMove.to)
         out.push(`Mogłeś zbić ${P_ACC[bestMove.captured]} na ${bestMove.to} ruchem <b>${bestSan}</b>.`);
       // strata materiału w linii przeciwnika
-      if (x.B.lines[0] && !(isMate(Mp))) {
+      if (x.B.lines[0] && !(isMate(Mp)) && nd.why !== 'material') {
         const c = new Chess(par.fen), m0 = material(c); c.move({ from: m.from, to: m.to, promotion: m.promotion });
         for (const u of x.B.lines[0].pv.slice(0, 6)) { try { c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch { break; } }
         const d = (m.color === 'w' ? 1 : -1) * (m0 - material(c));
@@ -666,6 +697,7 @@ function loadGame(pgn, info = {}) {
   vari = null; cur = { v: false, i: 0 }; sel = null;
   const op = h.ECOUrl ? decodeURIComponent(h.ECOUrl.split('/').pop()).replace(/-/g, ' ') : (h.Opening || '');
   meta = { white: h.White || 'Białe', black: h.Black || 'Czarne', wr: h.WhiteElo || '', br: h.BlackElo || '', result: (h.Result || '') + (h.Termination ? ' · ' + h.Termination : ''), opening: op, ccAcc: info.ccAcc, acc: null, headers: h };
+  { const we = parseInt(h.WhiteElo), be = parseInt(h.BlackElo); setCurve(we > 0 && be > 0 ? (we + be) / 2 : we || be || 0); }
   flipped = info.flip || false; buildSquares();
   tab('review'); $('#revEmpty').style.display = 'none'; $('#revBox').style.display = 'block';
   runReview();
