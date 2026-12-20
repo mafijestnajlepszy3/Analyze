@@ -583,6 +583,39 @@ function renderGraph() {
   g.innerHTML = s;
 }
 $('#graph').onclick = e => { if (!meta) return; const r = $('#graph').getBoundingClientRect(); const i = Math.round((e.clientX - r.left) / r.width * (main.length - 1)); cur = { v: false, i: Math.max(0, Math.min(main.length - 1, i)) }; update(); };
+// ---------- eksport PGN z ocenami (do porównania z chess.com) ----------
+const NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
+const pgnEv = e => isMate(e) ? (mateN(e) === 0 ? null : '#' + (e > 0 ? '' : '-') + mateN(e)) : (e / 100).toFixed(2);
+function exportPgn() {
+  const h = { ...(meta?.headers || {}) };
+  h.Annotator = 'Analizator partii – ' + (meta?.engine || engName);
+  const tags = Object.entries(h).map(([k, v]) => `[${k} "${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`).join('\n');
+  const acc = meta?.acc ? `{Dokładność: białe ${meta.acc.w?.toFixed(1) ?? '–'}, czarne ${meta.acc.b?.toFixed(1) ?? '–'}} ` : '';
+  const out = [];
+  for (let i = 1; i < main.length; i++) {
+    const n = main[i], m = n.move, num = m.color === 'w' ? `${Math.ceil(i / 2)}. ` : (i === 1 ? `${Math.ceil(i / 2)}... ` : '');
+    let t = num + m.san + (NAG[n.cls] ? ' ' + NAG[n.cls] : '');
+    if (n.cls) {
+      const ev = pgnEv(n.playedE), par = main[i - 1];
+      const best = n.bestUci && !n.isBest && !['book', 'forced'].includes(n.cls) ? uciToMove(par.fen, n.bestUci) : null;
+      const bits = [CL[n.cls].pl + ' (' + CL[n.cls].en + ')'];
+      if (ev != null) bits.push('ocena ' + ev);
+      if (best) bits.push('najlepsze ' + best.san + ' (' + pgnEv(n.bestE) + ')');
+      bits.push('strata ' + (n.loss * 100).toFixed(1) + '%');
+      t += ` {${ev != null ? '[%eval ' + ev + '] ' : ''}${bits.join(', ')}}`;
+    }
+    out.push(t);
+  }
+  return `${tags}\n\n${acc}${out.join(' ')} ${h.Result || '*'}\n`;
+}
+async function copyText(t, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(t); ok = true; } catch { }
+  if (!ok) { const ta = $('#pgnOut'); ta.value = t; ta.select(); try { ok = document.execCommand('copy'); } catch { } }
+  const old = btn.textContent; btn.textContent = ok ? 'Skopiowano ✓' : 'Zaznacz tekst poniżej i skopiuj (Ctrl+C)';
+  setTimeout(() => btn.textContent = old, 2500);
+}
+
 function renderSummary() {
   if (!meta) { $('#summary').innerHTML = ''; return; }
   const acc = meta.acc || {};
@@ -598,7 +631,11 @@ function renderSummary() {
     ${op ? `<div class="small" style="text-align:center;margin-top:6px">${icon('book')} ${esc(op)}</div>` : ''}
     <table class="ctable"><tbody>${ORDER.map(k => `<tr><td class="cnt" style="color:${CL[k].c}">${cw[k] || 0}</td><td>${icon(k)} ${CL[k].pl} <span class="muted small">(${CL[k].en})</span></td><td class="cnt" style="color:${CL[k].c}">${cb[k] || 0}</td></tr>`).join('')}</tbody></table>
     <div class="small muted" style="text-align:center">${esc(meta.result || '')}</div>
+    ${!reviewing && main.length > 1 ? `<button id="cpPgn" style="width:100%;margin-top:8px">Kopiuj PGN z ocenami</button>
+      <details style="margin-top:4px"><summary>Pokaż PGN z ocenami</summary><textarea id="pgnOut" readonly></textarea></details>` : ''}
     ${meta.engine && engName && meta.engine !== engName && !reviewing ? `<button id="reAn" class="pri" style="width:100%;margin-top:8px">Przeanalizuj ponownie: ${esc(engName)}</button>` : ''}`;
+  const cp = $('#cpPgn');
+  if (cp) { $('#pgnOut').value = exportPgn(); cp.onclick = () => copyText(exportPgn(), cp); }
   const ra = $('#reAn'); if (ra) ra.onclick = () => { for (const n of main) n.cls = null; runReview(); };
 }
 
@@ -613,7 +650,7 @@ function loadGame(pgn, info = {}) {
   for (const m of hist) main.push({ fen: m.after, move: m });
   vari = null; cur = { v: false, i: 0 }; sel = null;
   const op = h.ECOUrl ? decodeURIComponent(h.ECOUrl.split('/').pop()).replace(/-/g, ' ') : (h.Opening || '');
-  meta = { white: h.White || 'Białe', black: h.Black || 'Czarne', wr: h.WhiteElo || '', br: h.BlackElo || '', result: (h.Result || '') + (h.Termination ? ' · ' + h.Termination : ''), opening: op, ccAcc: info.ccAcc, acc: null };
+  meta = { white: h.White || 'Białe', black: h.Black || 'Czarne', wr: h.WhiteElo || '', br: h.BlackElo || '', result: (h.Result || '') + (h.Termination ? ' · ' + h.Termination : ''), opening: op, ccAcc: info.ccAcc, acc: null, headers: h };
   flipped = info.flip || false; buildSquares();
   tab('review'); $('#revEmpty').style.display = 'none'; $('#revBox').style.display = 'block';
   runReview();
