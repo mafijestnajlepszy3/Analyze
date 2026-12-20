@@ -85,7 +85,7 @@ class Engine {
   send(c) { this.w.postMessage(c); }
   wait(c, tok) { return new Promise(r => { const f = l => { if (l.startsWith(tok)) { this.ls.delete(f); r(); } }; this.ls.add(f); this.send(c); }); }
   stop() { if (this.running) this.send('stop'); }
-  search(fen, { depth = 16, multipv = 2, alive = () => true, onInfo, searchmoves } = {}) {
+  search(fen, { depth = 16, multipv = 2, alive = () => true, onInfo, searchmoves, movetime } = {}) {
     const run = async () => {
       await this.ready;
       if (!alive()) return null;
@@ -100,7 +100,7 @@ class Engine {
           } else if (l.startsWith('bestmove')) { this.ls.delete(f); this.running = false; res({ lines: lines.filter(Boolean), depth: maxD }); }
         };
         this.ls.add(f); this.running = true;
-        this.send('position fen ' + fen); this.send('go depth ' + depth + (searchmoves ? ' searchmoves ' + searchmoves : ''));
+        this.send('position fen ' + fen); this.send('go depth ' + depth + (movetime ? ' movetime ' + Math.round(movetime) : '') + (searchmoves ? ' searchmoves ' + searchmoves : ''));
       });
     };
     const p = this.q.then(run); this.q = p.catch(() => { }); return p;
@@ -129,26 +129,28 @@ function terminal(fen) {
   return null;
 }
 const rootCache = new Map(); // fen|ruch -> {depth, ev}
-async function playedEval(par, nd, depth, alive) { // ocena zagranego ruchu w wyszukiwaniu z pozycji przed ruchem
+async function playedEval(par, nd, depth, alive, movetime = 0) { // ocena zagranego ruchu w wyszukiwaniu z pozycji przed ruchem
   const A = cache.get(par.fen); if (!A || !A.lines.length || !nd.move) return;
   const lan = nd.move.lan; if (A.lines.some(l => l.pv[0] === lan)) return;
   if (terminal(nd.fen)) return;
   const key = par.fen + '|' + lan, c = rootCache.get(key);
   if (c && c.depth >= Math.min(depth, A.depth)) { nd.rootE = c.ev; nd.rootPv = c.pv; return; }
-  const r = await engine.search(par.fen, { depth: Math.min(depth, A.depth), multipv: 1, alive, searchmoves: lan });
+  const r = await engine.search(par.fen, { depth: Math.min(depth, A.depth), multipv: 1, alive, searchmoves: lan, movetime: movetime / 2 });
   if (!r || !r.lines.length || r.lines[0].pv[0] !== lan) return;
   const ev = toWhite(r.lines[0], par.fen.split(' ')[1]);
   rootCache.set(key, { depth: r.depth, ev, pv: r.lines[0].pv }); nd.rootE = ev; nd.rootPv = r.lines[0].pv;
 }
-async function analyze(fen, depth, mpv, alive = () => true) {
+async function analyze(fen, depth, mpv, alive = () => true, movetime = 0) {
   const legal = new Chess(fen).moves().length;
   const c = cache.get(fen);
-  if (c && (c.over || (c.depth >= depth && c.lines.length >= Math.min(mpv, legal)))) return c;
+  // wynik z limitem czasu też się liczy, jeśli był szukany z co najmniej takimi limitami
+  const enough = c && (c.depth >= depth || (c.req >= depth && (!c.mt || (movetime && c.mt >= movetime))));
+  if (c && (c.over || (enough && c.lines.length >= Math.min(mpv, legal)))) return c;
   const t = terminal(fen); if (t) { cache.set(fen, t); return t; }
-  const r = await engine.search(fen, { depth, multipv: mpv, alive });
+  const r = await engine.search(fen, { depth, multipv: mpv, alive, movetime });
   if (!r || !r.lines.length) return c || null;
   const turn = fen.split(' ')[1];
-  const res = { depth: r.depth, lines: r.lines.map(p => ({ pv: p.pv, ev: toWhite(p, turn) })), ev: toWhite(r.lines[0], turn) };
+  const res = { depth: r.depth, req: depth, mt: movetime, lines: r.lines.map(p => ({ pv: p.pv, ev: toWhite(p, turn) })), ev: toWhite(r.lines[0], turn) };
   if (!c || res.depth >= c.depth || res.lines.length > c.lines.length) cache.set(fen, res);
   return cache.get(fen);
 }
@@ -705,22 +707,22 @@ function loadGame(pgn, info = {}) {
 async function runReview() {
   while (!engine) await new Promise(r => setTimeout(r, 100));
   const g = ++reviewGen; reviewing = true; workGen++; engine.stop(); meta.engine = engName;
-  const depth = +$('#depthSel').value;
+  const [depth, mt] = $('#depthSel').value.split('|').map(Number); // głębokość (limit) | czas na pozycję w ms
   $('#revProg').style.display = 'block';
   update(false); renderSummary();
   const t0 = performance.now();
   for (let i = 0; i < main.length; i++) {
     if (g !== reviewGen) return;
-    await analyze(main[i].fen, depth, 2, () => g === reviewGen);
+    await analyze(main[i].fen, depth, 2, () => g === reviewGen, mt);
     if (g !== reviewGen) return;
     if (i > 0) {
       let bookPrefix = true; for (let k = 1; k < i; k++) if (main[k].cls !== 'book') { bookPrefix = false; break; }
-      await playedEval(main[i - 1], main[i], depth, () => g === reviewGen);
+      await playedEval(main[i - 1], main[i], depth, () => g === reviewGen, mt);
       if (g !== reviewGen) return;
       classify(main[i], main[i - 1], i > 1 ? main[i - 1] : null, bookPrefix);
     }
     const el = (performance.now() - t0) / 1000, left = el / (i + 1) * (main.length - i - 1);
-    $('#revTxt').textContent = `Stockfish analizuje pozycję ${i + 1} z ${main.length} (głębokość ${depth}) · zostało ok. ${Math.ceil(left)} s`;
+    $('#revTxt').textContent = `Stockfish analizuje pozycję ${i + 1} z ${main.length} (do głębokości ${depth}, max ${mt / 1000} s na pozycję) · zostało ok. ${Math.ceil(left)} s`;
     $('#revBar').style.width = ((i + 1) / main.length * 100) + '%';
     if (i % 3 === 0 || i === main.length - 1) { renderMoves(); renderGraph(); if (cur.i <= i) { renderBoard(); renderCard(); } }
   }
@@ -814,7 +816,7 @@ async function pickEngine() {
 }
 // Pełny Stockfish 19 bez dodatkowych plików: pobierany z oficjalnego rejestru npm (CORS), sprawdzany sumą sha512
 // i trzymany w pamięci podręcznej przeglądarki, więc pobiera się tylko raz.
-const NPM = { url: 'https://registry.npmjs.org/stockfish/-/stockfish-19.0.2.tgz', sri: 'sha512-07S8KS41u7LbhlI3cgdl//zeJtBk9/ul3Q2FId9gWXNRXCoNn3D+iURp8DxYDEZtXhrx8lk6MeZR/jg46/eKIA==', js: 'package/bin/stockfish-19-single.js', wasm: 'package/bin/stockfish-19-single.wasm' };
+const NPM = { url: 'https://registry.npmjs.org/stockfish/-/stockfish-19.0.2.tgz', sri: 'sha512-07S8KS41u7LbhlI3cgdl//zeJtBk9/ul3Q2FId9gWXNRXCoNn3D+iURp8DxYDEZtXhrx8lk6MeZR/jg46/eKIA==', };
 async function untar(stream, wanted) {
   const rd = stream.getReader(), chunks = [], out = {};
   const take = async (n, keep) => {
@@ -840,11 +842,12 @@ async function untar(stream, wanted) {
   rd.cancel().catch(() => { });
   return out;
 }
-async function loadFullFromNpm(onProg) {
+async function loadFullFromNpm(onProg, mt) { // mt: wielowątkowa wersja (wymaga izolacji cross-origin)
+  const base = mt ? 'stockfish-19' : 'stockfish-19-single', JS = `package/bin/${base}.js`, WASM = `package/bin/${base}.wasm`;
   let c = null;
   try {
     c = await caches.open('stockfish-19.0.2');
-    const [a, b] = await Promise.all([c.match('sf19-single.js'), c.match('sf19-single.wasm')]);
+    const [a, b] = await Promise.all([c.match(base + '.js'), c.match(base + '.wasm')]);
     if (a && b) return { js: await a.text(), wasm: await b.arrayBuffer() };
   } catch { c = null; }
   const r = await fetch(NPM.url); if (!r.ok) throw new Error('npm: HTTP ' + r.status);
@@ -855,10 +858,10 @@ async function loadFullFromNpm(onProg) {
   let b64 = ''; for (let i = 0; i < dig.length; i += 8192) b64 += String.fromCharCode(...dig.subarray(i, i + 8192));
   if ('sha512-' + btoa(b64) !== NPM.sri) throw new Error('suma kontrolna silnika się nie zgadza');
   onProg(got, total, 'rozpakowuję…');
-  const files = await untar(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')), [NPM.js, NPM.wasm]);
-  if (!files[NPM.js] || !files[NPM.wasm]) throw new Error('brak plików silnika w paczce');
-  const js = new TextDecoder().decode(files[NPM.js]), wasm = files[NPM.wasm];
-  if (c) try { await c.put('sf19-single.js', new Response(js)); await c.put('sf19-single.wasm', new Response(wasm.slice(0))); } catch { }
+  const files = await untar(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip')), [JS, WASM]);
+  if (!files[JS] || !files[WASM]) throw new Error('brak plików silnika w paczce');
+  const js = new TextDecoder().decode(files[JS]), wasm = files[WASM];
+  if (c) try { await c.put(base + '.js', new Response(js)); await c.put(base + '.wasm', new Response(wasm.slice(0))); } catch { }
   return { js, wasm };
 }
 let engName = '', upgrading = false;
@@ -877,11 +880,13 @@ const pref = () => { try { return localStorage.getItem('ca_engine') || 'full'; }
 async function upgradeFull() {
   if (upgrading || engName.includes('pełny')) return; upgrading = true;
   try {
-    const f = await loadFullFromNpm((g, t, s) => note(s ? 'Pełny Stockfish 19: ' + s : `Pobieram pełny Stockfish 19 (tylko raz): ${(g / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB – w tym czasie działa lite`));
+    const mt = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
+    const threads = mt ? Math.max(1, Math.min(32, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+    const f = await loadFullFromNpm((g, t, s) => note(s ? 'Pełny Stockfish 19: ' + s : `Pobieram pełny Stockfish 19 (tylko raz): ${(g / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB – w tym czasie działa lite`), threads > 1);
     while (reviewing) await new Promise(r => setTimeout(r, 500));
     if ($('#engSel').value !== 'full') return;
     note('Uruchamiam pełny silnik…');
-    await startEngine({ js: f.js, wasm: f.wasm, threads: 1, hash: 128, name: 'Stockfish 19 (pełny)' });
+    await startEngine({ js: f.js, wasm: f.wasm, threads, hash: 128, name: `Stockfish 19 (pełny${threads > 1 ? ', ' + threads + ' ' + (threads < 5 ? 'wątki' : 'wątków') : ''})` });
     note('');
   } catch (e) { console.error(e); note('Pełny silnik niedostępny (' + e.message + ') – działa wersja lite.'); }
   finally { upgrading = false; }
@@ -899,5 +904,5 @@ $('#engSel').onchange = async () => {
   if (pref() === 'full') upgradeFull();
 })();
 update(false);
-window.__app = { get main() { return main; }, cache, node, playMove, loadGame };
+window.__app = { get main() { return main; }, get engine() { return engine; }, cache, node, playMove, loadGame };
 }

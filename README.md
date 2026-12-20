@@ -12,6 +12,10 @@ Strona z prywatnego repozytorium wymaga płatnego planu GitHub. Na darmowym konc
 
 Ten sam `index.html` działa też po otwarciu dwuklikiem na komputerze.
 
+Plik `coi-serviceworker.js` obok `index.html` włącza na GitHub Pages liczenie na wszystkich rdzeniach procesora (wielowątkowy Stockfish). Bez niego strona też działa, ale wolniej.
+
+**Szybkość analizy:** silnik dostaje limit czasu na pozycję. Partia 40 ruchów to ok. 1 min w trybie „Szybko” i ok. 1,5 min w trybie „Fast” (zależy od komputera).
+
 ### Opcjonalnie: wielowątkowy pełny silnik
 - **Na komputerze:** uruchom `start.bat` (Windows) albo `./start.sh` (Mac/Linux). Potrzebny jest [Python 3](https://www.python.org/downloads/). Skrypt pobiera silnik do folderu `engine/`, włącza lokalny serwer i otwiera analizator.
 - **Na GitHub Pages:** ustaw Source: **GitHub Actions** i uruchom ręcznie automat „Strona” (Actions → Run workflow). Automat dołoży silnik i service worker, który włącza wielowątkowość.
