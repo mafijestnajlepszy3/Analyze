@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analizator partii szachowych</title>
+<!-- Na GitHub Pages włącza izolację cross-origin (wielowątkowy Stockfish). Lokalnie nic nie robi. -->
+<script src="coi-serviceworker.js"></script>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+  <h1>♞ Analizator <span>partii</span></h1>
+  <form id="userForm" autocomplete="on">
+    <input id="nick" name="nick" placeholder="Twój nick z chess.com" required aria-label="Nick z chess.com">
+    <button class="pri" type="submit">Pobierz partie</button>
+  </form>
+</header>
+<main>
+  <section id="boardCol">
+    <div class="player" id="pTop"></div>
+    <div id="boardWrap">
+      <div id="evalBar" title="Ocena silnika"><div class="b" id="evB" style="height:50%"></div><div class="w"></div><span class="t" id="evT"></span></div>
+      <div id="board">
+        <div id="squares"></div>
+        <div id="pieces"></div>
+        <svg id="arrows" viewBox="0 0 8 8"></svg>
+        <div id="badges"></div>
+        <div id="promo"><div></div></div>
+      </div>
+    </div>
+    <div class="player" id="pBot"></div>
+    <div id="navBar">
+      <button id="bFirst" title="Początek (Home)">⏮</button>
+      <button id="bPrev" title="Poprzedni ruch (←)">◀</button>
+      <button id="bNext" title="Następny ruch (→)">▶</button>
+      <button id="bLast" title="Koniec (End)">⏭</button>
+      <button id="bFlip" title="Obróć planszę (F)">⇅</button>
+      <button id="bBest" title="Pokaż/ukryj strzałkę najlepszego ruchu">Strzałka: wł.</button>
+    </div>
+  </section>
+  <aside id="side">
+    <div class="tabs">
+      <button id="tGames" class="on">Partie</button>
+      <button id="tReview">Analiza</button>
+    </div>
+    <div class="pane on" id="paneGames">
+      <div class="hero" id="hero">
+        <h2>Wpisz swój nick z chess.com</h2>
+        <p class="muted">Pobiorę wszystkie Twoje partie z publicznego API chess.com. Wybierz partię, a Stockfish 19 przeanalizuje każdy ruch tak jak „Game Review”: genialne, świetne, najlepsze, błędy, podstawki – z wyjaśnieniem i strzałką najlepszego ruchu.</p>
+        <p class="muted small">Możesz też od razu ruszać figurami na planszy – silnik pokaże najlepsze linie.</p>
+      </div>
+      <div id="msg"></div>
+      <div id="loadBox" style="display:none">
+        <div class="small muted" id="loadTxt"></div>
+        <div class="progress"><i id="loadBar"></i></div>
+      </div>
+      <div id="filters" style="display:none">
+        <select id="fClass" aria-label="Tempo"><option value="">Każde tempo</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="rapid">Rapid</option><option value="daily">Daily</option></select>
+        <select id="fRes" aria-label="Wynik"><option value="">Każdy wynik</option><option value="W">Wygrane</option><option value="L">Przegrane</option><option value="D">Remisy</option></select>
+        <input id="fOpp" placeholder="Przeciwnik…" aria-label="Szukaj przeciwnika">
+      </div>
+      <div class="small muted" id="gcount"></div>
+      <div class="glist" id="glist"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap" id="moreBox"></div>
+      <details>
+        <summary>Albo wklej PGN partii</summary>
+        <textarea id="pgnIn" placeholder="[Event &quot;...&quot;]&#10;1. e4 e5 2. Nf3 ..."></textarea>
+        <button id="pgnGo" style="margin-top:6px">Analizuj PGN</button>
+      </details>
+    </div>
+    <div class="pane" id="paneReview">
+      <div id="revEmpty" class="hero"><h2>Brak analizy</h2><p class="muted">Wybierz partię z listy albo ruszaj figurami na planszy.</p></div>
+      <div id="revBox" style="display:none">
+        <div id="revProg" style="display:none"><div class="small muted" id="revTxt"></div><div class="progress"><i id="revBar"></i></div>
+          <label class="small muted">Głębokość analizy: <select id="depthSel"><option value="12">12 (szybko)</option><option value="16" selected>16 (standard)</option><option value="18">18 (dokładnie)</option><option value="20">20 (bardzo dokładnie)</option></select></label>
+        </div>
+        <div id="summary"></div>
+        <svg id="graph" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
+        <div id="moveCard"></div>
+        <div id="var"></div>
+        <div id="moves"></div>
+      </div>
+      <div class="engh"><span id="engName">Stockfish 19</span> <span class="small muted" id="engDepth"></span>
+        <label><input type="checkbox" id="liveOn" class="toggle" checked> Linie silnika</label></div>
+      <div class="lines" id="lines"></div>
+    </div>
+  </aside>
+</main>
+<footer>Silnik: Stockfish 19 (stockfish.js, GPLv3) – pełny przez start.py, wersja lite po dwukliku – działa lokalnie w Twojej przeglądarce. Dane partii: publiczne API chess.com. Figury: cburnett (GPLv2+). Narzędzie nie jest powiązane z chess.com.</footer>
+<script>/*DATA*/</script>
+<script type="module">/*CHESSJS*/
+/*APP*/</script>
+</body>
+</html>
