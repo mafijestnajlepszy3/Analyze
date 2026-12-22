@@ -1,0 +1,56 @@
+# Buduje aplikację na Windows (instalator .exe) z natywnym Stockfishem 19
+# i publikuje ją w zakładce Releases. Uruchamia się po wypchnięciu tagu v* (np. v1.0.0)
+# albo ręcznie: Actions → „Aplikacja Windows” → Run workflow.
+name: Aplikacja Windows
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Zbuduj stronę
+        run: |
+          python src/build.py
+          New-Item -ItemType Directory -Force desktop/app | Out-Null
+          Copy-Item index.html desktop/app/index.html
+      - name: Pobierz Stockfish 19 (oficjalne wydanie)
+        run: |
+          $url = "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-windows-x86-64-universal.zip"
+          Invoke-WebRequest $url -OutFile sf.zip
+          Expand-Archive sf.zip -DestinationPath sf
+          New-Item -ItemType Directory -Force desktop/engine | Out-Null
+          Copy-Item sf/stockfish/stockfish-windows-x86-64-universal.exe desktop/engine/stockfish.exe
+          Copy-Item sf/stockfish/Copying.txt desktop/engine/STOCKFISH-LICENSE.txt
+          "uci`nquit" | ./desktop/engine/stockfish.exe | Select-String "id name"
+      - name: Zbuduj instalator
+        working-directory: desktop
+        run: |
+          npm ci
+          npx electron-builder --win nsis --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Analizator-partii-Windows
+          path: desktop/dist/*.exe
+      - name: Opublikuj w Releases
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = Get-ChildItem desktop/dist/*.exe | Select-Object -First 1
+          gh release create "${{ github.ref_name }}" $exe.FullName --title "Analizator partii ${{ github.ref_name }}" --notes "Aplikacja na Windows z natywnym Stockfishem 19. Pobierz plik .exe, uruchom i zainstaluj. Jeśli Windows pokaże ostrzeżenie SmartScreen, kliknij: Więcej informacji → Uruchom mimo to."

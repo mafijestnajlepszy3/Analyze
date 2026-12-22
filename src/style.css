@@ -113,3 +113,4 @@ details summary{cursor:pointer;color:var(--mute);margin:10px 0}
 footer{padding:14px 18px;color:var(--mute);font-size:12.5px;text-align:center}
 footer a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#summary .ic{width:20px;height:20px;vertical-align:middle}

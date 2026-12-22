@@ -121,6 +121,7 @@ details summary{cursor:pointer;color:var(--mute);margin:10px 0}
 footer{padding:14px 18px;color:var(--mute);font-size:12.5px;text-align:center}
 footer a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#summary .ic{width:20px;height:20px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -3637,7 +3638,8 @@ function descr(eM) { // eM: z perspektywy gracza
 // ---------- silnik Stockfish (WASM w Web Workerze) ----------
 class Engine {
   constructor(full) { // full: {url, threads, hash} – pełny Stockfish 19 z folderu engine/, albo null – wbudowana wersja lite
-    if (full && full.js) { // pełny silnik pobrany do pamięci: JS jako tekst, WASM jako bajty
+    if (full && full.native) this.w = nativeWorker(); // aplikacja .exe: natywny Stockfish przez Electron
+    else if (full && full.js) { // pełny silnik pobrany do pamięci: JS jako tekst, WASM jako bajty
       const pre = `const __W=new Promise(r=>{self.addEventListener('message',function h(e){if(e.data&&e.data.__wasm){self.removeEventListener('message',h);e.stopImmediatePropagation();r(e.data.__wasm)}})});` +
         `const __f=self.fetch;self.fetch=function(u,o){if(String(u&&u.url||u).includes('.wasm'))return __W.then(b=>new Response(b,{status:200,headers:{'Content-Type':'application/wasm'}}));return __f.apply(this,arguments)};\n`;
       this.w = new Worker(URL.createObjectURL(new Blob([pre, full.js], { type: 'application/javascript' })) + '#engine.wasm');
@@ -3683,6 +3685,15 @@ class Engine {
     };
     const p = this.q.then(run); this.q = p.catch(() => { }); return p;
   }
+}
+// Udaje Web Workera, ale komendy idą do natywnego Stockfisha uruchomionego przez aplikację desktopową.
+function nativeWorker() {
+  const ne = window.nativeEngine, errs = [];
+  const w = { onmessage: null, onerror: null, postMessage: c => ne.send(c), addEventListener: (t, f) => { if (t === 'error') errs.push(f); } };
+  const off1 = ne.onLines(ls => { for (const l of ls) w.onmessage && w.onmessage({ data: l }); });
+  const off2 = ne.onExit(code => { const e = { message: 'silnik zakończył pracę (' + code + ')' }; errs.forEach(f => f(e)); w.onerror && w.onerror(e); });
+  w.terminate = () => { off1(); off2(); ne.kill(); };
+  return w;
 }
 function parseInfo(l) {
   const t = l.split(' '), o = { multipv: 1 };
@@ -4312,6 +4323,7 @@ async function runReview() {
   meta.acc = gameAccuracy();
   renderSummary(); update();
 }
+if (window.nativeEngine) $('#depthSel').value = '18|2000'; // natywny silnik jest szybki: domyślnie jak chess.com „Fast”
 try { const d = localStorage.getItem('ca_depth'); if (d && [...$('#depthSel').options].some(o => o.value === d)) $('#depthSel').value = d; } catch { }
 $('#depthSel').onchange = () => { try { localStorage.setItem('ca_depth', $('#depthSel').value); } catch { } if (meta) { for (const n of main) n.cls = n.rootE = null; runReview(); } };
 
@@ -4389,6 +4401,12 @@ try { const n = localStorage.getItem('ca_nick'); if (n) $('#nick').value = n; } 
 buildSquares();
 // Pełny Stockfish 19 jest dostępny, gdy aplikację uruchomiono przez start.py (folder engine/ + serwer z COOP/COEP).
 async function pickEngine() {
+  if (window.nativeEngine) { // aplikacja desktopowa
+    const r = await window.nativeEngine.start();
+    if (!r || !r.ok) { console.error('natywny silnik:', r && r.error); return null; }
+    const threads = Math.max(1, Math.min(64, (r.cpus || 2) - 1)), hash = Math.max(128, Math.min(2048, Math.floor((r.memMB || 4096) / 8)));
+    return { native: true, threads, hash, name: `Stockfish 19 (natywny, ${threads} ${threads === 1 ? 'wątek' : threads < 5 ? 'wątki' : 'wątków'})` };
+  }
   if (!location.protocol.startsWith('http')) return null;
   const mt = self.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined';
   const threads = mt ? Math.max(1, Math.min(16, (navigator.hardwareConcurrency || 2) - 1)) : 1;
