@@ -6,7 +6,7 @@
 Pobierz `Analizator-partii-Setup-….exe` z zakładki **[Releases](../../releases)** i zainstaluj. Aplikacja ma w środku natywnego Stockfisha 19, który liczy ok. 3 razy szybciej niż wersja w przeglądarce i korzysta ze wszystkich rdzeni. Działa tak samo jak strona.
 Windows może przy pierwszym uruchomieniu pokazać ostrzeżenie SmartScreen („nieznany wydawca”), bo aplikacja nie jest podpisana płatnym certyfikatem. Kliknij wtedy **Więcej informacji → Uruchom mimo to**.
 
-Instalator buduje automat GitHuba (`.github/workflows/desktop.yml`, kod aplikacji w `desktop/`) po wypchnięciu tagu `v…`.
+Instalator buduje automat GitHuba (`.github/workflows/desktop.yml`, kod aplikacji w `desktop/`) po każdej zmianie aplikacji na gałęzi `main` (albo ręcznie w zakładce Actions).
 
 ### Jako strona – wystarczy jeden plik `index.html`
 1. Wgraj `index.html` do repozytorium na GitHubie (Add file → Upload files).
