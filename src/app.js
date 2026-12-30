@@ -14,7 +14,7 @@ const fig = san => san.replace(/^[KQRBN]/, m => FIG[m]).replace(/=([QRBN])/, (_,
 // ---------- klasyfikacje (jak w chess.com) ----------
 const CL = {
   brilliant: { pl: 'Genialny', en: 'Brilliant', c: '#26c2a3', g: '!!', ph: 'genialny ruch' },
-  great: { pl: 'Świetny', en: 'Great', c: '#749bbf', g: '!', ph: 'świetny (kluczowy) ruch' },
+  great: { pl: 'Wspaniały', en: 'Great', c: '#749bbf', g: '!', ph: 'wspaniały (kluczowy) ruch' },
   best: { pl: 'Najlepszy', en: 'Best', c: '#81b64c', g: 'star', ph: 'najlepszy ruch' },
   excellent: { pl: 'Bardzo dobry', en: 'Excellent', c: '#81b64c', g: 'thumb', ph: 'bardzo dobry ruch' },
   good: { pl: 'Dobry', en: 'Good', c: '#95b776', g: 'check', ph: 'dobry ruch' },
@@ -24,7 +24,7 @@ const CL = {
   inaccuracy: { pl: 'Niedokładność', en: 'Inaccuracy', c: '#f7c631', g: '?!', ph: 'niedokładność' },
   mistake: { pl: 'Błąd', en: 'Mistake', c: '#ffa459', g: '?', ph: 'błąd' },
   miss: { pl: 'Przeoczenie', en: 'Miss', c: '#ff7769', g: 'x', ph: 'przeoczenie' },
-  blunder: { pl: 'Podstawka', en: 'Blunder', c: '#fa412d', g: '??', ph: 'podstawka (poważny błąd)' },
+  blunder: { pl: 'Poważny błąd', en: 'Blunder', c: '#fa412d', g: '??', ph: 'poważny błąd' },
 };
 const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 function icon(cls) {
@@ -606,12 +606,24 @@ async function refresh() {
   const t = terminal(nd.fen); if (t) { renderLines(nd.fen, [], 0); return; }
   const turn = nd.fen.split(' ')[1];
   const r = await engine.search(nd.fen, {
-    depth: 22, multipv: 3, alive,
+    depth: 99, movetime: +$('#liveTime').value || 0, multipv: +$('#lineCnt').value, alive,
     onInfo: (lines, d) => { if (!alive()) return; const ls = lines.map(p => ({ pv: p.pv, ev: toWhite(p, turn) })); renderLines(nd.fen, ls, d); if (d >= 10 && (cache.get(nd.fen)?.depth ?? 0) < d) { cache.set(nd.fen, { depth: d, lines: ls, ev: ls[0].ev }); renderBoard(); } }
   });
   if (r && alive()) { renderBoard(); }
 }
 $('#liveOn').onchange = () => { renderBoard(); refresh(); };
+// ---------- okno ustawień (jak w chess.com: przegląd partii / analiza) ----------
+const setDlg = $('#setDlg');
+const modeTxt = () => { $('#modeTxt').textContent = $('#depthSel').selectedOptions[0]?.textContent || ''; };
+document.addEventListener('click', e => { if (e.target.closest('[data-set]')) { setDlg.hidden = false; $('#setClose').focus(); } });
+$('#setClose').onclick = () => { setDlg.hidden = true; };
+setDlg.addEventListener('click', e => { if (e.target === setDlg) setDlg.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !setDlg.hidden) setDlg.hidden = true; });
+for (const [id, key] of [['liveTime', 'ca_livetime'], ['lineCnt', 'ca_lines']]) {
+  try { const v = localStorage.getItem(key); if (v && [...$('#' + id).options].some(o => o.value === v)) $('#' + id).value = v; } catch { }
+  $('#' + id).addEventListener('change', () => { try { localStorage.setItem(key, $('#' + id).value); } catch { } refresh(); });
+}
+$('#depthSel').addEventListener('change', modeTxt);
 function setEngState(s) { $('#engDepth').textContent = s; }
 function renderLines(fen, lines, depth) {
   setEngState(depth ? `głębokość ${depth}` : '');
@@ -619,7 +631,7 @@ function renderLines(fen, lines, depth) {
   const t = terminal(fen);
   if (t) { $('#lines').innerHTML = `<div class="line"><span class="ev ${t.ev >= 0 ? 'pw' : 'pb'}">${t.ev === 0 ? '½-½' : fmtEv(t.ev)}</span><span>Koniec partii</span></div>`; return; }
   if (!lines.length) { $('#lines').innerHTML = `<div class="line muted">${reviewing ? 'Silnik analizuje partię…' : 'Liczę…'}</div>`; return; }
-  $('#lines').innerHTML = lines.slice(0, 3).map((l, i) => `<button class="line" data-i="${i}"><span class="ev ${l.ev >= 0 ? 'pw' : 'pb'}">${fmtEv(l.ev)}</span><span class="pv">${sanLine(fen, l.pv, 10)}</span></button>`).join('');
+  $('#lines').innerHTML = lines.slice(0, +$('#lineCnt').value).map((l, i) => `<button class="line" data-i="${i}"><span class="ev ${l.ev >= 0 ? 'pw' : 'pb'}">${fmtEv(l.ev)}</span><span class="pv">${sanLine(fen, l.pv, 10)}</span></button>`).join('');
   $('#lines').onclick = e => { const b = e.target.closest('.line[data-i]'); if (b) playLine(fen, lines[+b.dataset.i].pv); };
 }
 
@@ -798,6 +810,7 @@ async function runReview() {
 }
 if (window.nativeEngine) $('#depthSel').value = '18|2000'; // natywny silnik jest szybki: domyślnie jak chess.com „Fast”
 try { const d = localStorage.getItem('ca_depth'); if (d && [...$('#depthSel').options].some(o => o.value === d)) $('#depthSel').value = d; } catch { }
+modeTxt();
 $('#depthSel').onchange = () => { try { localStorage.setItem('ca_depth', $('#depthSel').value); } catch { } if (meta) { for (const n of main) n.cls = n.rootE = null; runReview(); } };
 
 // ---------- pobieranie partii z chess.com ----------
@@ -972,7 +985,7 @@ $('#engSel').onchange = async () => {
 };
 (async () => {
   const local = await pickEngine(); // folder engine/ (start.py / GitHub Actions) – wielowątkowy
-  if (local) { try { $('#engSel').closest('label').style.display = 'none'; await startEngine(local); return; } catch (e) { console.error(e); $('#engSel').closest('label').style.display = ''; } }
+  if (local) { try { $('#engRow').hidden = true; $('#engNative').hidden = false; $('#engNative b').textContent = local.name; await startEngine(local); return; } catch (e) { console.error(e); $('#engRow').hidden = false; $('#engNative').hidden = true; } }
   try { await startEngine(null); } catch (e) { setEngState('nie udało się uruchomić silnika: ' + e.message); return; }
   if (pref() === 'full') upgradeFull();
 })();

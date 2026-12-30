@@ -114,3 +114,13 @@ footer{padding:14px 18px;color:var(--mute);font-size:12.5px;text-align:center}
 footer a{color:var(--mute)}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #summary .ic{width:20px;height:20px;vertical-align:middle}
+.gear{min-height:34px;padding:4px 10px;font-size:14px}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;z-index:50}
+.dlg[hidden]{display:none}
+.dlg .box{background:var(--panel);border-radius:8px;width:min(460px,94vw);padding-bottom:12px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.dlg .dh{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:17px}
+.dlg .dh button{min-height:36px;background:none}
+.dlg h4{margin:14px 16px 4px;font-size:13px;color:var(--mute);font-weight:700}
+.dlg .row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 16px}
+.dlg select{width:62%;min-height:38px;padding:4px 8px;font-size:14px}
+.dlg [hidden]{display:none}

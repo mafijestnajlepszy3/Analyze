@@ -37,6 +37,7 @@
       <button id="bLast" title="Koniec (End)">⏭</button>
       <button id="bFlip" title="Obróć planszę (F)">⇅</button>
       <button id="bBest" title="Pokaż/ukryj strzałkę najlepszego ruchu">Strzałka: wł.</button>
+      <button class="gear" data-set="1" title="Ustawienia">⚙ Ustawienia</button>
     </div>
   </section>
   <aside id="side">
@@ -73,8 +74,7 @@
       <div id="revEmpty" class="hero"><h2>Brak analizy</h2><p class="muted">Wybierz partię z listy albo ruszaj figurami na planszy.</p></div>
       <div id="revBox" style="display:none">
         <div id="revProg" style="display:none"><div class="small muted" id="revTxt"></div><div class="progress"><i id="revBar"></i></div></div>
-        <label class="small muted" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px">Analiza:
-          <select id="depthSel"><option value="18|700" selected>Szybko (ok. 1 min)</option><option value="18|2000">Jak chess.com „Fast” (głęb. 18)</option><option value="22|5000">Jak chess.com „Standard” (głęb. 22)</option><option value="24|12000">Jak chess.com „Deep” (głęb. 24)</option></select></label>
+        <div class="small muted" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">Rodzaj analizy: <b id="modeTxt"></b> <button class="gear" data-set="1">⚙ Zmień</button></div>
         <div id="summary"></div>
         <svg id="graph" viewBox="0 0 400 110" preserveAspectRatio="none"></svg>
         <div id="moveCard"></div>
@@ -82,13 +82,29 @@
         <div id="moves"></div>
       </div>
       <div class="engh"><span id="engName">Stockfish 19</span> <span class="small muted" id="engDepth"></span>
-        <label>Silnik: <select id="engSel" style="min-height:32px;padding:2px 6px;font-size:13px"><option value="full">pełny</option><option value="lite">lite (szybszy)</option></select></label>
+        <button class="gear" data-set="1" title="Ustawienia silnika">⚙</button>
         <label><input type="checkbox" id="liveOn" class="toggle" checked> Linie silnika</label></div>
       <div class="small muted" id="engNote"></div>
       <div class="lines" id="lines"></div>
     </div>
   </aside>
 </main>
+<div id="setDlg" class="dlg" hidden>
+  <div class="box" role="dialog" aria-labelledby="setTitle">
+    <div class="dh"><b id="setTitle">Ustawienia</b><button id="setClose" aria-label="Zamknij">✕</button></div>
+    <h4>Przegląd partii</h4>
+    <label class="row">Rodzaj analizy
+      <select id="depthSel"><option value="18|700" selected>Szybka (~0,7 s na ruch)</option><option value="18|2000">Fast jak chess.com (głęb. 18, ~2 s)</option><option value="22|5000">Standardowa jak chess.com (głęb. 22, ~5 s)</option><option value="24|12000">Głęboka (głęb. 24, ~12 s)</option></select></label>
+    <h4>Analiza</h4>
+    <label class="row" id="engRow">Silnik szachowy
+      <select id="engSel"><option value="full">Stockfish 19 (pełny, 100 MB)</option><option value="lite">Stockfish 19 lite (2 MB, szybszy)</option></select></label>
+    <div class="row" id="engNative" hidden>Silnik szachowy <b></b></div>
+    <label class="row">Maksymalny czas
+      <select id="liveTime"><option value="0" selected>Bez ograniczeń</option><option value="3000">3 s</option><option value="5000">5 s</option><option value="10000">10 s</option><option value="30000">30 s</option></select></label>
+    <label class="row">Liczba wariantów
+      <select id="lineCnt"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+  </div>
+</div>
 <footer>Silnik: Stockfish 19 (stockfish.js, GPLv3) – pełny pobierany raz z rejestru npm, wersja lite wbudowana – działa lokalnie w Twojej przeglądarce. Dane partii: publiczne API chess.com. Figury: cburnett (GPLv2+). Narzędzie nie jest powiązane z chess.com.</footer>
 <script>/*DATA*/</script>
 <script type="module">/*CHESSJS*/

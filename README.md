@@ -29,6 +29,9 @@ Plik `coi-serviceworker.js` obok `index.html` włącza na GitHub Pages liczenie 
 - **Na komputerze:** uruchom `start.bat` (Windows) albo `./start.sh` (Mac/Linux). Potrzebny jest [Python 3](https://www.python.org/downloads/). Skrypt pobiera silnik do folderu `engine/`, włącza lokalny serwer i otwiera analizator.
 - **Na GitHub Pages:** ustaw Source: **GitHub Actions** i uruchom ręcznie automat „Strona” (Actions → Run workflow). Automat dołoży silnik i service worker, który włącza wielowątkowość.
 
+### Ustawienia
+Przycisk **⚙ Ustawienia** (jak w chess.com): rodzaj analizy partii, silnik szachowy (Stockfish 19 pełny albo lite), maksymalny czas liczenia i liczba wariantów (1–5).
+
 ### Potem
 1. Wpisz swój nick z chess.com i kliknij **Pobierz partie**. Najpierw wczytuje się ostatni miesiąc (albo więcej, aż będzie min. 30 partii). Przycisk **Wczytaj wszystkie** pobiera całą historię.
 2. Kliknij partię. Stockfish oceni każdy ruch, a wynik zobaczysz w zakładce **Analiza**.
@@ -36,9 +39,9 @@ Plik `coi-serviceworker.js` obok `index.html` włącza na GitHub Pages liczenie 
 ## Co jest w środku
 - Oceny ruchów według modelu Expected Points (zmiana szans na wygraną 0.00–1.00, łagodniej dla niżej notowanych graczy – liczy się ranking gracza, który wykonuje ruch):
   - Najlepszy (Best) – strata 0.00, Bardzo dobry (Excellent) – do 0.02, Dobry (Good) – 0.02–0.05,
-  - Niedokładność (Inaccuracy) – 0.05–0.10, Błąd (Mistake) – 0.10–0.25, Podstawka (Blunder) – od 0.25 (chess.com podaje 0.20, ale na prawdziwych partiach jego oceny wychodzą bliżej 0.25),
+  - Niedokładność (Inaccuracy) – 0.05–0.10, Błąd (Mistake) – 0.10–0.25, Poważny błąd (Blunder) – od 0.25 (chess.com podaje 0.20, ale na prawdziwych partiach jego oceny wychodzą bliżej 0.25),
   - Książkowy (Book), Wymuszony (Forced),
-  - Świetny (Great, `!`) – kluczowy ruch: drugi najlepszy jest wyraźnie gorszy (ratunek, zamiana remisu w wygraną, ukaranie błędu przeciwnika),
+  - Wspaniały (Great, `!`) – kluczowy ruch: drugi najlepszy jest wyraźnie gorszy (ratunek, zamiana remisu w wygraną, ukaranie błędu przeciwnika),
   - Genialny (Brilliant, `!!`) – (prawie) najlepszy ruch będący poprawnym poświęceniem; po nim nie stoisz gorzej, a bez niego pozycja nie była już całkowicie wygrana,
   - Podchwytliwy (Tricky, `!?`) – ruch „dobry” lub „niedokładność”, który stawia rywala przed trudnym problemem (szach, widełki, atak na cenniejszą figurę, groźba mata, poświęcenie) i zostawia mu tylko jedną dobrą odpowiedź,
   - Przeoczenie (Miss) – niewykorzystanie poważnego błędu przeciwnika i zaprzepaszczenie wygrywającej pozycji.
