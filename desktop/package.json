@@ -21,7 +21,8 @@
     "files": [
       "main.js",
       "preload.js",
-      "app/**"
+      "app/**",
+      "icon.png"
     ],
     "extraResources": [
       {
