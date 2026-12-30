@@ -298,7 +298,7 @@ function classify(nd, par, prevNd, bookPrefix) {
     else if (loss < 0.10) cls = 'inaccuracy';
     // Przeoczenie: przeciwnik popełnił poważny błąd, najlepszy ruch dawał wygrywającą pozycję, a zagrany ją wypuścił
     else if (prevSerious && wBest >= 0.7 && wPlayed < 0.7) cls = 'miss';
-    else if (loss < 0.20) cls = 'mistake';
+    else if (loss < 0.25) cls = 'mistake'; // podstawka od 25% – próg dopasowany do chess.com na prawdziwych partiach
     else cls = 'blunder';
     // Podchwytliwy: ruch „dobry” lub „niedokładność”, który stawia przeciwnika przed trudnym problemem
     if (cls === 'good' || cls === 'inaccuracy') {

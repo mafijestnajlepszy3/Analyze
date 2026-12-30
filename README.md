@@ -36,7 +36,7 @@ Plik `coi-serviceworker.js` obok `index.html` włącza na GitHub Pages liczenie 
 ## Co jest w środku
 - Oceny ruchów według modelu Expected Points (zmiana szans na wygraną 0.00–1.00, łagodniej dla niżej notowanych graczy – liczy się ranking gracza, który wykonuje ruch):
   - Najlepszy (Best) – strata 0.00, Bardzo dobry (Excellent) – do 0.02, Dobry (Good) – 0.02–0.05,
-  - Niedokładność (Inaccuracy) – 0.05–0.10, Błąd (Mistake) – 0.10–0.20, Podstawka (Blunder) – od 0.20,
+  - Niedokładność (Inaccuracy) – 0.05–0.10, Błąd (Mistake) – 0.10–0.25, Podstawka (Blunder) – od 0.25 (chess.com podaje 0.20, ale na prawdziwych partiach jego oceny wychodzą bliżej 0.25),
   - Książkowy (Book), Wymuszony (Forced),
   - Świetny (Great, `!`) – kluczowy ruch: drugi najlepszy jest wyraźnie gorszy (ratunek, zamiana remisu w wygraną, ukaranie błędu przeciwnika),
   - Genialny (Brilliant, `!!`) – (prawie) najlepszy ruch będący poprawnym poświęceniem; po nim nie stoisz gorzej, a bez niego pozycja nie była już całkowicie wygrana,
