@@ -34,7 +34,14 @@ Plik `coi-serviceworker.js` obok `index.html` włącza na GitHub Pages liczenie 
 2. Kliknij partię. Stockfish oceni każdy ruch, a wynik zobaczysz w zakładce **Analiza**.
 
 ## Co jest w środku
-- Oceny ruchów jak w chess.com Game Review: Genialny (Brilliant), Świetny (Great), Najlepszy, Doskonały, Dobry, Teoretyczny (Book), Niedokładność, Pomyłka, Przeoczenie (Miss), Podstawka (Blunder).
+- Oceny ruchów według modelu Expected Points (zmiana szans na wygraną 0.00–1.00, łagodniej dla niżej notowanych graczy – liczy się ranking gracza, który wykonuje ruch):
+  - Najlepszy (Best) – strata 0.00, Bardzo dobry (Excellent) – do 0.02, Dobry (Good) – 0.02–0.05,
+  - Niedokładność (Inaccuracy) – 0.05–0.10, Błąd (Mistake) – 0.10–0.20, Podstawka (Blunder) – od 0.20,
+  - Książkowy (Book), Wymuszony (Forced),
+  - Świetny (Great, `!`) – kluczowy ruch: drugi najlepszy jest wyraźnie gorszy (ratunek, zamiana remisu w wygraną, ukaranie błędu przeciwnika),
+  - Genialny (Brilliant, `!!`) – (prawie) najlepszy ruch będący poprawnym poświęceniem; po nim nie stoisz gorzej, a bez niego pozycja nie była już całkowicie wygrana,
+  - Podchwytliwy (Tricky, `!?`) – ruch „dobry” lub „niedokładność”, który stawia rywala przed trudnym problemem (szach, widełki, atak na cenniejszą figurę, groźba mata, poświęcenie) i zostawia mu tylko jedną dobrą odpowiedź,
+  - Przeoczenie (Miss) – niewykorzystanie poważnego błędu przeciwnika i zaprzepaszczenie wygrywającej pozycji.
 - Przy każdym ruchu jest wyjaśnienie oceny: ofiara materiału, jedyny dobry ruch, figura bez obrony, przegapiony mat albo bicie, linia przeciwnika.
 - Zielona strzałka pokazuje ruch, który był lepszy od zagranego. Niebieska pokazuje najlepszy ruch w obecnej pozycji.
 - Figury można przeciągać albo klikać. Powstaje wtedy wariant, a silnik ocenia każdy Twój ruch. Kliknięcie linii silnika gra ją na planszy.

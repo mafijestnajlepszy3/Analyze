@@ -14,18 +14,19 @@ const fig = san => san.replace(/^[KQRBN]/, m => FIG[m]).replace(/=([QRBN])/, (_,
 // ---------- klasyfikacje (jak w chess.com) ----------
 const CL = {
   brilliant: { pl: 'Genialny', en: 'Brilliant', c: '#26c2a3', g: '!!', ph: 'genialny ruch' },
-  great: { pl: 'Świetny', en: 'Great', c: '#749bbf', g: '!', ph: 'świetny ruch' },
+  great: { pl: 'Świetny', en: 'Great', c: '#749bbf', g: '!', ph: 'świetny (kluczowy) ruch' },
   best: { pl: 'Najlepszy', en: 'Best', c: '#81b64c', g: 'star', ph: 'najlepszy ruch' },
-  excellent: { pl: 'Doskonały', en: 'Excellent', c: '#81b64c', g: 'thumb', ph: 'doskonały ruch' },
+  excellent: { pl: 'Bardzo dobry', en: 'Excellent', c: '#81b64c', g: 'thumb', ph: 'bardzo dobry ruch' },
   good: { pl: 'Dobry', en: 'Good', c: '#95b776', g: 'check', ph: 'dobry ruch' },
-  book: { pl: 'Teoretyczny', en: 'Book', c: '#d5a47d', g: 'book', ph: 'ruch teoretyczny' },
+  tricky: { pl: 'Podchwytliwy', en: 'Tricky', c: '#d97ab7', g: '!?', ph: 'podchwytliwy ruch' },
+  book: { pl: 'Książkowy', en: 'Book', c: '#d5a47d', g: 'book', ph: 'ruch książkowy' },
   forced: { pl: 'Wymuszony', en: 'Forced', c: '#97a0a8', g: 'arrow', ph: 'ruch wymuszony' },
   inaccuracy: { pl: 'Niedokładność', en: 'Inaccuracy', c: '#f7c631', g: '?!', ph: 'niedokładność' },
-  mistake: { pl: 'Pomyłka', en: 'Mistake', c: '#ffa459', g: '?', ph: 'pomyłka' },
+  mistake: { pl: 'Błąd', en: 'Mistake', c: '#ffa459', g: '?', ph: 'błąd' },
   miss: { pl: 'Przeoczenie', en: 'Miss', c: '#ff7769', g: 'x', ph: 'przeoczenie' },
   blunder: { pl: 'Podstawka', en: 'Blunder', c: '#fa412d', g: '??', ph: 'podstawka (poważny błąd)' },
 };
-const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
+const ORDER = ['brilliant', 'great', 'best', 'excellent', 'good', 'tricky', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
 function icon(cls) {
   const m = CL[cls]; if (!m) return '';
   let g;
@@ -185,14 +186,14 @@ function seeGain(c, sq) { // zysk strony na ruchu z bicia na polu sq
   c.move(caps[0]); const g = VAL[tgt.type] - seeGain(c, sq); c.undo();
   return Math.max(0, g);
 }
-function sacrifice(fenBefore, move) { // czy ruch oddaje materiał
+function sacrifice(fenBefore, move, minNet = 2) { // czy ruch oddaje materiał (minNet: ile netto w pionach)
   const c = new Chess(fenBefore); c.move({ from: move.from, to: move.to, promotion: move.promotion });
   const capV = move.captured ? VAL[move.captured] : 0;
   let best = null;
   for (const row of c.board()) for (const p of row) {
     if (!p || p.color !== move.color || p.type === 'k' || p.type === 'p') continue;
     const g = seeGain(c, p.square);
-    if (g - capV >= 2 && (!best || g > best.g)) best = { g, sq: p.square, type: p.type };
+    if (g - capV >= minNet && (!best || g > best.g)) best = { g, sq: p.square, type: p.type };
   }
   return best;
 }
@@ -214,10 +215,15 @@ const opKey = fen => fen.split(' ').slice(0, 3).join(' ');
 // ---------- klasyfikacja ruchu ----------
 // Krzywa szans zależna od rankingu (jak „Expected Points” w chess.com): u słabszych graczy przewaga
 // mniej pewnie wygrywa partię, więc krzywa jest łagodniejsza. ~1500+ = krzywa lichess.
-let curveK = 0.00368208;
-function setCurve(elo) { curveK = elo > 0 ? (0.25 + 0.118 * Math.max(0, Math.min(1, (elo - 400) / 1100))) / 100 : 0.00368208; }
+const kOf = elo => elo > 0 ? (0.25 + 0.118 * Math.max(0, Math.min(1, (elo - 400) / 2100))) / 100 : 0.00368208; // 400 → łagodnie, 2500+ (arcymistrz) → pełna surowość
+let curveK = 0.00368208, curveByColor = { w: 0.00368208, b: 0.00368208 }, eloByColor = { w: 0, b: 0 };
+function setCurve(we, be) { // każdy gracz oceniany według własnego rankingu (Expected Points zależy od Elo)
+  eloByColor = { w: we || be || 0, b: be || we || 0 };
+  curveByColor = { w: kOf(eloByColor.w), b: kOf(eloByColor.b) };
+  curveK = kOf((eloByColor.w + eloByColor.b) / 2);
+}
 // mat liczony jak ±15 pionów: przy słabszych graczach przegapiony mat w wygranej pozycji to nie błąd
-const wpc = e => 1 / (1 + Math.exp(-curveK * Math.max(-1500, Math.min(1500, e))));
+const wpc = (e, k = curveK) => 1 / (1 + Math.exp(-k * Math.max(-1500, Math.min(1500, e))));
 function matLoss(fen, bestPv, playedPv, col) { // ile materiału (w pionach) zagrany ruch traci względem najlepszego
   const end = pv => {
     const c = new Chess(fen); // 3 półruchy: ruch, odpowiedź, ruch – czyli to, co od razu wisi
@@ -226,12 +232,39 @@ function matLoss(fen, bestPv, playedPv, col) { // ile materiału (w pionach) zag
   };
   return end(bestPv) - end(playedPv);
 }
+// Czy ruch stwarza przeciwnikowi praktyczny problem: szach, widełki, atak na cenniejszą figurę, groźba mata
+// albo trudne do odparcia poświęcenie – i przeciwnik ma tylko jedną dobrą odpowiedź.
+function trickyReason(fenBefore, fenAfter, m, B, recapture, elo) {
+  if (recapture || !B || B.lines.length < 2) return null;
+  const opp = m.color === 'w' ? 'b' : 'w', kO = curveByColor[opp];
+  const Wo = e => opp === 'w' ? wpc(e, kO) : 1 - wpc(e, kO);
+  if (Wo(B.lines[0].ev) - Wo(B.lines[1].ev) < 0.10) return null; // przeciwnik ma kilka dobrych odpowiedzi
+  let reason = null;
+  if (m.san.includes('+')) reason = 'szach, po którym tylko jedna odpowiedź trzyma pozycję';
+  else {
+    const p = fenAfter.split(' '); p[1] = m.color; p[3] = '-';
+    let c = null; try { c = new Chess(p.join(' ')); } catch { c = null; }
+    if (c) {
+      const ms = c.moves({ verbose: true });
+      if (ms.some(x => x.san.includes('#'))) reason = 'groźba mata';
+      else {
+        const tg = ms.filter(x => x.from === m.to && x.captured && VAL[x.captured] >= 3);
+        if (tg.length >= 2) reason = 'widełki – atak na ' + tg.map(x => P_ACC[x.captured] + ' na ' + x.to).join(' i ');
+        else if (tg.length === 1 && VAL[tg[0].captured] > VAL[m.piece]) reason = `atak na ${P_ACC[tg[0].captured]} na ${tg[0].to}`;
+      }
+    }
+    if (!reason && sacrifice(fenBefore, m, elo < 1200 ? 1 : 2)) reason = 'poświęcenie, które trudno poprawnie odeprzeć';
+  }
+  if (!reason) return null;
+  const rm = uciToMove(fenAfter, B.lines[0].pv[0]);
+  return { reason, reply: rm ? rm.san : '' };
+}
 function classify(nd, par, prevNd, bookPrefix) {
   nd.why = null; nd.matLoss = null;
   const A = cache.get(par.fen), B = cache.get(nd.fen);
   if (!A || !B || !A.lines) return;
   const m = nd.move, sg = m.color === 'w' ? 1 : -1;
-  const M = e => sg * e, W = e => sg === 1 ? wpc(e) : 1 - wpc(e);
+  const kM = curveByColor[m.color], M = e => sg * e, W = e => sg === 1 ? wpc(e, kM) : 1 - wpc(e, kM);
   const best = A.lines[0], second = A.lines[1];
   const isBest = best && best.pv[0] === m.lan;
   const bestE = best ? best.ev : B.ev;
@@ -241,28 +274,41 @@ function classify(nd, par, prevNd, bookPrefix) {
   const wBest = W(bestE), wPlayed = W(playedE), loss = Math.max(0, wBest - wPlayed);
   const legal = new Chess(par.fen).moves().length;
   const opening = OPEN[opKey(nd.fen)];
-  const prevBad = prevNd && ['inaccuracy', 'mistake', 'blunder'].includes(prevNd.cls); // przeciwnik dał szansę
-  let cls, sac = null;
+  const prevSerious = prevNd && ['mistake', 'blunder'].includes(prevNd.cls); // poważny błąd przeciwnika
+  const elo = eloByColor[m.color] || 1500;
+  let cls, sac = null, why2 = null;
   if (bookPrefix && opening) cls = 'book';
   else if (legal === 1) cls = 'forced';
   else {
-    if (loss <= 0.02 && wPlayed >= 0.55 && (wBest < 0.985 || (isMate(M(bestE)) && M(bestE) > 0))) sac = sacrifice(par.fen, m);
-    const onlyMove = second && (wBest - W(second.ev)) >= 0.15 && wPlayed >= 0.35;
+    const wSecond = second ? W(second.ev) : null;
+    // Genialny: (prawie) najlepszy ruch + poprawne poświęcenie; po nim nie stoisz gorzej,
+    // a bez niego pozycja nie była już całkowicie wygrana (drugi najlepszy ruch nie wygrywa „sam”)
+    const wonAnyway = wSecond != null && wSecond >= 0.9;
+    if (loss <= 0.02 && wPlayed >= 0.5 && !wonAnyway) sac = sacrifice(par.fen, m, elo < 1200 ? 1 : 2);
+    // Świetny (kluczowy): drugi najlepszy ruch jest wyraźnie gorszy – jedyny ratunek, zamiana remisu w wygraną
+    // albo precyzyjne ukaranie błędu przeciwnika
+    const gap = wSecond != null ? wBest - wSecond : 0;
     const recapture = m.captured && prevNd && prevNd.move && prevNd.move.captured && prevNd.move.to === m.to;
+    const critical = gap >= 0.15 || (prevSerious && gap >= 0.10);
     if (sac) cls = 'brilliant';
-    else if ((isBest || loss <= 0.01) && onlyMove && !recapture && !m.san.includes('#')) cls = 'great';
+    else if ((isBest || loss <= 0.01) && critical && wPlayed >= 0.35 && !recapture && !m.san.includes('#')) cls = 'great';
     else if (isBest || loss <= 0.003) cls = 'best';
     else if (loss < 0.02) cls = 'excellent';
     else if (loss < 0.05) cls = 'good';
     else if (loss < 0.10) cls = 'inaccuracy';
-    // jak chess.com: niewykorzystana szansa po błędzie przeciwnika to „Przeoczenie”, nawet przy dużej stracie
-    else if (prevBad || (isMate(M(bestE)) && M(bestE) > 0 && wPlayed >= 0.3)) cls = 'miss';
-    else if (loss < 0.25) cls = 'mistake'; // próg podstawki dopasowany do chess.com (25%)
+    // Przeoczenie: przeciwnik popełnił poważny błąd, najlepszy ruch dawał wygrywającą pozycję, a zagrany ją wypuścił
+    else if (prevSerious && wBest >= 0.7 && wPlayed < 0.7) cls = 'miss';
+    else if (loss < 0.20) cls = 'mistake';
     else cls = 'blunder';
+    // Podchwytliwy: ruch „dobry” lub „niedokładność”, który stawia przeciwnika przed trudnym problemem
+    if (cls === 'good' || cls === 'inaccuracy') {
+      const t = trickyReason(par.fen, nd.fen, m, B, recapture, elo);
+      if (t) { cls = 'tricky'; why2 = t; }
+    }
     // Strona przegrywająca (−3 piony lub gorzej): Stockfish prawie nie widzi różnicy, ale chess.com i tak
     // karze dopuszczenie mata (?!) i oddanie materiału (2 pkt: ?!, 3+: ?). Strony wygrywającej nie karze.
     const Mb = M(bestE), Mp = M(playedE), RANK = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
-    if (RANK.indexOf(cls) >= 1 && RANK.indexOf(cls) <= 3 && Mb <= -300) {
+    if (RANK.indexOf(cls) >= 1 && RANK.indexOf(cls) <= 3 && Mb <= -300 && cls !== 'tricky') {
       let mc = null;
       if (isMate(Mp) && Mp < 0 && !(isMate(Mb) && Mb < 0)) { mc = 'inaccuracy'; nd.why = 'mate'; }
       else if (Mb - Mp >= 30) {
@@ -277,6 +323,7 @@ function classify(nd, par, prevNd, bookPrefix) {
   // dokładność ruchu (formuła win% jak lichess / CAPS-podobna)
   const before = W(bestE) * 100, after = wPlayed * 100;
   nd.acc = after >= before ? 100 : Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * (before - after)) - 3.1669 + 1));
+  nd.tricky = why2; nd.punish = cls === 'great' && !!prevSerious;
   nd.cls = cls; nd.opening = opening; nd.bestE = bestE; nd.playedE = playedE; nd.loss = loss;
   nd.bestUci = best ? best.pv[0] : null; nd.isBest = isBest;
   nd.expl = explain(nd, par, { A, B, M, bestE, playedE, second, sac, isBest });
@@ -292,17 +339,17 @@ function explain(nd, par, x) {
   const out = [];
   const capTxt = m.captured ? `, bijąc ${P_ACC[m.captured]}` : '';
   switch (cls) {
-    case 'book': out.push(`Ruch teoretyczny – <b>${esc(nd.opening)}</b>. To znana linia debiutowa grana przez mistrzów, nic tu nie trzeba poprawiać.`); break;
+    case 'book': out.push(`Ruch książkowy – <b>${esc(nd.opening)}</b>. To znana linia debiutowa grana przez mistrzów, nic tu nie trzeba poprawiać.`); break;
     case 'forced': out.push('To był jedyny legalny ruch w tej pozycji.'); break;
     case 'brilliant':
       out.push(`Genialne poświęcenie! ${san} zostawia ${P_ACC[x.sac.type]} na ${x.sac.sq} do zbicia${capTxt}, a mimo to jest najlepszym (lub prawie najlepszym) ruchem.`);
       out.push(`Silnik potwierdza, że ofiara jest poprawna: po niej masz ${descr(x.M(x.playedE))} (${fmtEv(x.playedE)}).`);
       if (refLine) out.push(`Możliwa kontynuacja: <span class="mv">${refLine}</span>.`);
-      out.push('<span class="muted small">„Genialny” dostaje tylko dobry ruch, który oddaje materiał, gdy pozycja nie była już całkowicie wygrana.</span>');
+      out.push('<span class="muted small">„Genialny” dostaje tylko (prawie) najlepszy ruch, który jest poprawnym poświęceniem: po nim nie stoisz gorzej, a bez niego pozycja nie była już całkowicie wygrana.</span>');
       break;
     case 'great': {
       const sm = x.second ? uciToMove(par.fen, x.second.pv[0]) : null;
-      out.push(`Jedyny dobry ruch! Prawie każdy inny ruch wyraźnie psuł pozycję.`);
+      out.push(nd.punish ? 'Precyzyjnie karzesz błąd przeciwnika! Tylko ten ruch wykorzystuje jego pomyłkę w pełni.' : 'Kluczowy ruch! Prawie każdy inny ruch wyraźnie psuł pozycję.');
       if (sm) out.push(`Drugi najlepszy ruch (${fig(sm.san)}) dawał tylko ${fmtEv(x.second.ev)}, a ${san} trzyma ${fmtEv(x.bestE)} – ${descr(x.M(x.bestE))}.`);
       if (refLine) out.push(`Dalej: <span class="mv">${refLine}</span>.`);
       break;
@@ -314,6 +361,11 @@ function explain(nd, par, x) {
       if (m.san.includes('#')) out.push('Szach mat!');
       if (refLine) out.push(`Najlepsza dalsza linia: <span class="mv">${refLine}</span>.`);
       break;
+    case 'tricky':
+      out.push(`Podchwytliwy ruch: ${esc(nd.tricky.reason)}.`);
+      if (nd.tricky.reply) out.push(`Przeciwnik musi znaleźć <b>${fig(nd.tricky.reply)}</b> – inne odpowiedzi wyraźnie pogarszają jego pozycję, a na tym poziomie łatwo się pomylić.`);
+      out.push(`Obiektywnie silnik woli <b>${bestSan}</b> (${fmtEv(x.bestE)} zamiast ${fmtEv(x.playedE)}).`);
+      break;
     case 'excellent':
       out.push(`Bardzo dobry ruch, prawie tak samo silny jak najlepszy. Silnik minimalnie woli <b>${bestSan}</b> (${fmtEv(x.bestE)} zamiast ${fmtEv(x.playedE)}).`);
       break;
@@ -322,7 +374,7 @@ function explain(nd, par, x) {
       break;
     default: { // inaccuracy, mistake, miss, blunder
       const Mb = x.M(x.bestE), Mp = x.M(x.playedE);
-      if (cls === 'miss') out.push('Przeciwnik dał Ci szansę, ale jej nie wykorzystałeś.');
+      if (cls === 'miss') out.push(`Przeciwnik popełnił poważny błąd i <b>${bestSan}</b> dawało Ci wygrywającą pozycję, ale ten ruch tę szansę zaprzepaszcza.`);
       if (nd.why === 'mate') out.push('Pozycja była już rozstrzygnięta, ale ten ruch pozwala przeciwnikowi szybko zamatować – lepiej było się bronić.');
       if (nd.why === 'material') out.push(`Pozycja była już rozstrzygnięta, więc ocena silnika prawie się nie zmienia, ale ten ruch oddaje ok. ${nd.matLoss} pkt materiału w porównaniu z <b>${bestSan}</b>.`);
       if (isMate(Mb) && Mb > 0 && !(isMate(Mp) && Mp > 0)) out.push(`Przegapiłeś mata w ${mateN(Mb)}: <span class="mv">${bestLine}</span>.`);
@@ -643,7 +695,7 @@ function renderGraph() {
 }
 $('#graph').onclick = e => { if (!meta) return; const r = $('#graph').getBoundingClientRect(); const i = Math.round((e.clientX - r.left) / r.width * (main.length - 1)); cur = { v: false, i: Math.max(0, Math.min(main.length - 1, i)) }; update(); };
 // ---------- eksport PGN z ocenami (do porównania z chess.com) ----------
-const NAG = { brilliant: '$3', great: '$1', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
+const NAG = { brilliant: '$3', great: '$1', tricky: '$5', inaccuracy: '$6', mistake: '$2', miss: '$2', blunder: '$4' };
 const pgnEv = e => isMate(e) ? (mateN(e) === 0 ? null : '#' + (e > 0 ? '' : '-') + mateN(e)) : (e / 100).toFixed(2);
 function exportPgn() {
   const h = { ...(meta?.headers || {}) };
@@ -713,7 +765,7 @@ function loadGame(pgn, info = {}) {
   vari = null; cur = { v: false, i: 0 }; sel = null;
   const op = h.ECOUrl ? decodeURIComponent(h.ECOUrl.split('/').pop()).replace(/-/g, ' ') : (h.Opening || '');
   meta = { white: h.White || 'Białe', black: h.Black || 'Czarne', wr: h.WhiteElo || '', br: h.BlackElo || '', result: (h.Result || '') + (h.Termination ? ' · ' + h.Termination : ''), opening: op, ccAcc: info.ccAcc, acc: null, headers: h };
-  { const we = parseInt(h.WhiteElo), be = parseInt(h.BlackElo); setCurve(we > 0 && be > 0 ? (we + be) / 2 : we || be || 0); }
+  { const we = parseInt(h.WhiteElo), be = parseInt(h.BlackElo); setCurve(we > 0 ? we : 0, be > 0 ? be : 0); }
   flipped = info.flip || false; buildSquares();
   tab('review'); $('#revEmpty').style.display = 'none'; $('#revBox').style.display = 'block';
   runReview();
