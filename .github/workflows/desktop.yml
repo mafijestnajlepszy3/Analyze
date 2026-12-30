@@ -44,19 +44,20 @@ jobs:
         working-directory: desktop
         run: |
           npm ci
-          npx electron-builder --win nsis --x64 --publish never
+          npx electron-builder --win --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: Analizator-partii-Windows
-          path: desktop/dist/*.exe
+          path: desktop/dist/Analizator-partii-*.exe
       - name: Opublikuj w Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ver = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
           $tag = "v$ver"
-          $exe = (Get-ChildItem desktop/dist/*.exe | Select-Object -First 1).FullName
-          $notes = "Aplikacja na Windows z natywnym Stockfishem 19. Pobierz plik .exe, uruchom i zainstaluj. Jeśli Windows pokaże ostrzeżenie SmartScreen, kliknij: Więcej informacji → Uruchom mimo to."
+          $exe = Get-ChildItem desktop/dist/Analizator-partii-*.exe | Where-Object { $_.Name -notmatch 'uninstaller' } | ForEach-Object { $_.FullName }
+          if (-not $exe) { throw "brak plików .exe" }
+          $notes = "Aplikacja na Windows z natywnym Stockfishem 19. Setup.exe – instalator ze skrótem na pulpicie. bez-instalacji.exe – uruchamiasz dwuklikiem, bez instalowania (start trwa kilka sekund dłużej). Jeśli Windows pokaże ostrzeżenie SmartScreen, kliknij: Więcej informacji → Uruchom mimo to."
           gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) { gh release upload $tag $exe --clobber }
           else { gh release create $tag $exe --target $env:GITHUB_SHA --title "Analizator partii $tag" --notes $notes }

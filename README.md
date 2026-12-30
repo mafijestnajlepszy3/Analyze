@@ -3,7 +3,10 @@
 ## Jak używać
 
 ### Aplikacja na Windows (.exe) – najszybciej
-Pobierz `Analizator-partii-Setup-….exe` z zakładki **[Releases](../../releases)** i zainstaluj. Aplikacja ma w środku natywnego Stockfisha 19, który liczy ok. 3 razy szybciej niż wersja w przeglądarce i korzysta ze wszystkich rdzeni. Działa tak samo jak strona.
+Z zakładki **[Releases](../../releases)** pobierz jeden z plików:
+- `Analizator-partii-Setup-….exe` – instalator, robi skrót na pulpicie,
+- `Analizator-partii-…-bez-instalacji.exe` – jeden plik, uruchamiasz dwuklikiem bez instalowania.
+ Aplikacja ma w środku natywnego Stockfisha 19, który liczy ok. 3 razy szybciej niż wersja w przeglądarce i korzysta ze wszystkich rdzeni. Działa tak samo jak strona.
 Windows może przy pierwszym uruchomieniu pokazać ostrzeżenie SmartScreen („nieznany wydawca”), bo aplikacja nie jest podpisana płatnym certyfikatem. Kliknij wtedy **Więcej informacji → Uruchom mimo to**.
 
 Instalator buduje automat GitHuba (`.github/workflows/desktop.yml`, kod aplikacji w `desktop/`) po każdej zmianie aplikacji na gałęzi `main` (albo ręcznie w zakładce Actions).
